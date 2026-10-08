@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace PayWire\Bridge\Symfony\Infrastructure\Event;
 
 use Doctrine\ORM\EntityManagerInterface;
-use PayWire\Core\Application\EventBusInterface;
+use PayWire\Core\Application\EventBus;
 use PayWire\Core\Domain\Shared\Event\PublishedEvent;
 use PayWire\Core\Infrastructure\OutboxMessage;
 
-final class OutboxEventBus implements EventBusInterface
+final class OutboxEventBus implements EventBus
 {
     public function __construct(
         private EntityManagerInterface $entityManager,

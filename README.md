@@ -41,8 +41,9 @@ Settings:
 ```yaml
 pay_wire:
   logger: null # (default). Put your logger instance here. Must implement psr LoggerInterface.
-  continue_url: null # partner do his stuff and redirect to this route, thank you page for example
-  notify_url: null # webhook url, partner will notify this route
+  continue_url: null # partner do his stuff and redirect to this route, thank you page for example, can be override in gateway settings
+  notify_url: null # webhook url, partner will notify this route, can be override in gateway settings
+  validity_time: null # time to pay in seconds (if partner allows)
   outbox_event_bus:
     enabled: true # (default: false)
     table_name: 'outbox_events' # (default)
@@ -76,7 +77,7 @@ class CreatePayment
         $payment = $this->paymentProcessor->prepareAndSubmit(new InitializePayment('23.45', 'PLN', GatewayEnum::PayU));
         
         #The service saves the entity, sends a request to the partner and returns the payment - all in one.
-        return [$payment->paymentId, $payment->externalId, $payment->publicToken];
+        return [$payment->paymentId, $payment->externalId, $payment->urlToken];
     }
 }
 ```
