@@ -52,7 +52,7 @@ class Payment
         $this->urlToken = UrlTokenGenerator::generate();
         $this->posId = $posId;
 
-        $occurredAt = ClockRegistry::get()->now();
+        $occurredAt = ClockRegistry::get()->nowWithMicroseconds();
         $this->createdAt = $occurredAt;
         $this->updatedAt = $occurredAt;
 
@@ -132,7 +132,7 @@ class Payment
 
         $this->eventLog[] = [
             'type' => $event::class,
-            'timestamp' => ClockRegistry::get()->now()->getTimestamp(),
+            'timestamp' => ClockRegistry::get()->nowWithMicroseconds()->getTimestamp(),
             'data' => $data,
             'truncated' => $isTruncated,
         ];

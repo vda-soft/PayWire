@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="./vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="vendor/autoload.php">
+         bootstrap="vendor/autoload.php"
+         cacheDirectory=".phpunit.cache"
+>
     <testsuites>
         <testsuite name="PayWire">
             <directory>src/PayWire/Core/tests</directory>
@@ -9,13 +11,4 @@
             <directory>src/PayWire/Gateway/PayU/tests</directory>
         </testsuite>
     </testsuites>
-    <listeners>
-        <listener class="Symfony\Bridge\PhpUnit\SymfonyTestsListener">
-            <arguments>
-                <array>
-                    <element key="time-sensitive"><string>PayWire\Core\Domain\Shared\Clock</string></element>
-                </array>
-            </arguments>
-        </listener>
-    </listeners>
 </phpunit>

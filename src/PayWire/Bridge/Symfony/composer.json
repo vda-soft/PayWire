@@ -11,7 +11,8 @@
     "symfony/messenger": "^8.1",
     "vda-soft/paywire-core": "dev-main",
     "symfony/property-access": "^8.1",
-    "symfony/serializer": "^8.1"
+    "symfony/serializer": "^8.1",
+    "webmozart/assert": "^2.5"
   },
   "require-dev": {
   },
