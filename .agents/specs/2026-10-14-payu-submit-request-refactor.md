@@ -3,7 +3,7 @@
 **Date**: 2026-10-14
 **Status**: In Progress
 **Author**: Grilling session outcome
-**Last updated**: 2026-10-16 - verification against PayU API v2.1 and codebase; decisions P1-P3; minimal core + OrderCreateRequestExtension design
+**Last updated**: 2026-10-16 - verification against PayU API v2.1 and codebase; decisions P1-P3; minimal core + OrderCreateRequestExtension design; Stage 2b PayMethod payload VOs; sandbox verification of payMethod required fields (decision #10); Stage 2c PayMethod named constructors + relaxed required fields
 
 ---
 
@@ -145,10 +145,12 @@ Enums are created for values known from API v2.1; serialization reads ->value.
 | ChallengeRequested | YES, NO, MANDATE |
 | ExemptionValue | LOW_RISK, LOW_VALUE |
 | RejectionHandling | PERFORM_AUTHENTICATION, DECLINE |
-| OrderType | PURCHASE, ACC_FUNDING, LOAN |
-| ShipIndicator | BILLING_ADDRESS, VERIFIED_ADDRESS, OTHER_ADDRESS, SHIP_TO_STORE, DIGITAL_GOODS, TICKETS, NOT_SHIPPED |
 
 Location: src/PayWire/Gateway/PayU/src/Domain/Enum/.
+
+Note: OrderType/ShipIndicator enums were created then removed - their only call site is merchantRiskIndicator (nested in threeDsAuthentication), which is out of scope for now (YAGNI). Create them together with the merchantRiskIndicator VO when a real use case appears.
+
+Note: exemption in threeDsAuthentication is an object {value (ExemptionValue), rejectionHandling (RejectionHandling, required), riskScore} - it needs an Exemption VO in Stage 3, not a bare enum.
 
 ---
 
@@ -186,12 +188,38 @@ Each stage ends with an entry in the progress log and requires acceptance before
 
 - [x] Stage 0 - Update this spec + add http-foundation dependency to Bridge
 - [x] Stage 1 - OrderCreateRequestExtension interface; move/adjust Settings VO (implements interface)
-- [ ] Stage 2 - Enums (PayMethodType and others) + integration with PayMethod
+- [x] Stage 2 - Enums (PayMethodType and others) + integration with PayMethod
 - [ ] Stage 3 - 3DS VOs: Browser, ThreeDsAuthentication, RiskData + ThreeDsExtension
 - [ ] Stage 4 - Remaining extensions: Descriptions, PaymentTerms, Marketplace, Credit, Donation, PayMethods, ShoppingCarts
 - [ ] Stage 5 - Refactor OrderCreateRequest (minimal core + extensions) + update PayUGateway
 - [ ] Stage 6 - customerIp: Core interface + Bridge implementation + PayUGateway wiring
 - [ ] Stage 7 - Tests + full verification (composer ci)
+
+---
+
+### 10. Sandbox Verification of payMethod Required Fields
+
+Verified empirically against the PayU sandbox (`https://secure.snd.payu.com`, public test POS `300746`) on 2026-10-16. The OpenAPI schema in `payu-api-ref.yaml` is **over-restrictive** for these fields:
+
+| Field | OpenAPI (`payu-api-ref.yaml`) | Sandbox reality |
+|-------|-------------------------------|-----------------|
+| `payMethod.type` | required | **optional** - order created without it |
+| `payMethod.value` | required | **optional** - order created without it |
+| `threeDsData.status3Ds` | required | **optional** - `tavv` alone accepted |
+| `threeDsData.dsTransactionId` | required | **optional** - `tavv` alone accepted |
+
+Behavioural findings:
+
+- **`type` is not cosmetic**: `type=PAYMENT_WALL` switches PayU into the wallet flow (`statusCode: SUCCESS`, straight to the payment page, no 3DS challenge). The identical payload without `type` returns `WARNING_CONTINUE_3DS`. Reproduced twice.
+- **Unknown enum values are silently ignored**: `type=BOGUS_NOT_A_TYPE` created an order with no validation error.
+- **Explicit JSON nulls are tolerated**: both `"value": null` and `"type": null` created orders.
+- The schema description of `value` ("Payment type for PBL, CARD_TOKEN") matches reality - it is only meaningful for those two types.
+
+Consequence for PayMethod:
+
+- The domain may require `type` (it drives PayU behaviour) while keeping `value` optional.
+- The documented digitalWallet request (no `type`, no `value`) stays reproducible.
+- This decision supersedes the Stage 2b note "value is now required (non-nullable)".
 
 ---
 
@@ -221,6 +249,67 @@ Each stage ends with an entry in the progress log and requires acceptance before
 - Verified: phpunit OK (7 tests), phpstan OK, cs-fixer clean, phparkitect OK
 - No changes to existing files were needed
 - Correction: replaced deprecated expectExceptionMessage() with expectExceptionMessageIs() in SettingsTest; rule added to root AGENTS.md (Never section)
+
+### 2026-10-16 - Stage 2
+
+- Created 8 enums in Domain/Enum/: PayMethodType, AuthorizationType, SourcePaymentFlow, ChallengeRequested, ExemptionValue, RejectionHandling, OrderType, ShipIndicator (values verified against payu-api-ref.yaml in KB)
+- PayMethod: type/authorizationType/sourcePaymentFlow now typed as enums; jsonSerialize serializes via ->value; removed Assert::notEmpty (enum guarantees non-empty) and unused import
+- Added tests/Domain/PayMethodTest.php (2 tests)
+- Correction: removed tests/Enum/*Test.php (8 files) - asserting enum ->value against its own literal is a tautology, not a behavior test; rule added to root AGENTS.md (Core Principles)
+- Correction: removed OrderType/ShipIndicator enums - no call site until merchantRiskIndicator is handled (YAGNI); 6 enums remain
+- Verified after corrections: phpunit OK (9 tests), phpstan OK, cs-fixer clean
+- Verified: phpunit OK, phpstan OK, cs-fixer clean, phparkitect OK
+- No external call sites of PayMethod existed - no other files needed changes
+
+### 2026-10-16 - Stage 2b (PayMethod payload VOs)
+
+- PayMethod refactored: core fields stay on the class (type, value, authorizationCode, authorizationType, amount); all complex/optional payloads became typed readonly VOs in Domain/ValueObject/
+- value is now required (non-nullable) - verified as required in payu-api-ref.yaml
+- specificData changed from ?list<array> to list<SpecificData> (empty list omitted from payload)
+- New VOs: Card, CardInstallments, SpecificData, ThreeDsData, BlikData, BlikRecurring, ClickToPay (interface + key()), ClickToPayVisa, ClickToPayMastercard
+- New enums: ThreeDsStatus, RecommendedAuthLevel, BlikCountryCode
+- Named constructors exist ONLY where PayU requires a fixed field combination:
+  - clickToPayVisa() / clickToPayMastercard() auto-set type=PBL + value=c (verified in KB) and wrap the oneOf branch under its brand key
+  - digitalWallet() groups card + threeDsData + sourcePaymentFlow; type/value remain explicit params because the correct values for wallet flows are unverified in KB
+- Plain combinations (e.g. type=PBL + value=blik) use the constructor directly - no named constructor needed
+- No with() on readonly VOs: they are shared across requests, so mutation would leak between them; named constructors encapsulate valid combinations instead
+- Verified: phpunit OK (58 tests), phpstan OK, cs-fixer clean, phparkitect OK
+
+### 2026-10-16 - Sandbox verification of payMethod required fields
+
+- Verified empirically against PayU sandbox (public test POS `300746`) that OpenAPI over-declares required fields
+- `payMethod.type` and `payMethod.value` are both OPTIONAL - orders created without them (HTTP 302 + orderId)
+- `threeDsData.status3Ds` and `dsTransactionId` are OPTIONAL - `tavv` alone passed validation
+- `type=PAYMENT_WALL` changes behaviour: SUCCESS + payment page (no 3DS) vs WARNING_CONTINUE_3DS without it; reproduced twice
+- Unknown type values are silently ignored (`BOGUS_NOT_A_TYPE` created an order)
+- Explicit JSON nulls for type/value are tolerated
+- Recorded as decision #10; supersedes the Stage 2b note "value is now required (non-nullable)"
+
+### 2026-10-16 - Stage 2c (PayMethod named constructors + relaxed required fields)
+
+- PayMethod: constructor is now private; all creation goes through named constructors
+- `PayMethod::of(PayMethodType $type, ?string $value = null, ...)` is the general escape hatch for flows without a fixed field combination (BLIK, CARD_TOKEN, plain card). It deliberately omits the fields owned by named constructors (`clickToPay`, `card`, `threeDsData`, `sourcePaymentFlow`) so every field stays reachable through exactly one entry point
+- `value` is now nullable with a `null` default in the constructor - sandbox proved PayU does not require it; `Assert::nullOrStringNotEmpty()` still rejects empty strings
+- `digitalWallet()` no longer takes type/value: it hardcodes `type=PAYMENT_WALL` (sandbox-verified to switch PayU into the wallet flow) and omits value
+- `clickToPayVisa()` / `clickToPayMastercard()` / `digitalWallet()` all build via `new self(...)` directly rather than delegating to `of()`
+- ThreeDsData: `status3Ds` and `dsTransactionId` are now nullable - sandbox accepted `tavv` alone. No "at least one field" invariant was added: PayU's schema declares no required fields here, and inventing one would repeat the over-restriction mistake
+- Tests: PayMethodTest rewritten to use `of()`; added `testJsonSerializeOmitsValueWhenNotProvided` and `testDigitalWalletReproducesDocumentedPayURequest` (encodes the exact sandbox-verified payload); ThreeDsDataTest gained `testJsonSerializeWithTavvOnly`
+- Verified: phpunit OK (61 tests, 103 assertions), phpstan OK, cs-fixer clean, phparkitect OK
+
+### 2026-10-16 - Stage 2d (BLIK named constructors + wallet authorizationCode research)
+
+- Added three BLIK named constructors; `blikData` removed from `of()` so every field stays reachable through exactly one entry point:
+  - `blikRedirect()` -> `type=PBL`, `value=blik`
+  - `blikAuthorizationCode(string $code, ?BlikData $blikData = null)` -> `type=BLIK_AUTHORIZATION_CODE`, code goes into `value`
+  - `blikToken(string $token, ?BlikData $blikData = null)` -> `type=BLIK_TOKEN`, token goes into `value`
+- Three constructors are the minimum, not laziness: all three BLIK flows carry a **different `type`**, and a named constructor's job is to bind `type` to the meaning of `value`. A single constructor would have to accept `type` as a parameter, degenerating into `of()` with a `match` and zero added safety (worse than `of()`, since it invites `PBL` with a code in `value`)
+- KB `payu-api-ref.yaml` L6665-6667 confirms ownership: `blikData` is described as "Additional data for BLIK payment with T6 or token" - i.e. the two transparent flows only, never the PBL redirect
+- `authorizationCode` **stays in `of()`** as an unvalidated escape hatch. Research finding: [Google Pay docs](https://developers.payu.com/europe/docs/payment-solutions/cards/digital-wallets/google-pay/) require it verbatim - `{"value":"ap","type":"PBL","authorizationCode":"<base64 Google Pay token>"}`. So the earlier claim that `authorizationCode` is BLIK-only was wrong; it is a generic "external credential" field
+- Two distinct payload patterns now documented: wallets put a **selector** in `value` (`ap`) and the credential in `authorizationCode`; BLIK transparent puts the **credential** in `value`
+- No mutual-exclusion invariant (`value` + `authorizationCode`) was added - per decision #10, unverified in sandbox. Note the invariant would have to be BLIK-scoped anyway, since Google Pay legitimately sends both fields
+- Apple Pay payload **unverified**: the "Creating an Apple Pay Order" section is unreachable (page truncates mid-content on fetch; tried EN, PL and anchor URLs). Wallet named constructors deliberately deferred until sandbox verification - the required `value` selector (`ap`) is ambiguous and must not be hardcoded on speculation
+- Tests: PayMethodTest gained 4 BLIK tests; `testJsonSerializeSerializesNestedValueObjects` no longer passes `blikData` through `of()`
+- Verified: phpunit OK (65 tests, 107 assertions), phpstan OK, cs-fixer clean, phparkitect OK
 
 ---
 

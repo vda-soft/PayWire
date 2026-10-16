@@ -47,6 +47,7 @@ Choose the right script:
 - **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
 - **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
 - **Self-Documenting Code**: Don't use comments unless absolutely necessary. Class, method, and variable names should clearly express intent.
+- **Test Behavior, Not Definitions**: Don't write tests that only restate definitions (e.g. asserting an enum's `->value` equals its own literal, or testing trivial getters). Tests must verify behavior, validation, and serialization contracts.
 - **No Redundant PHPDoc**: Do not use `@var` on promoted constructor properties when the constructor already has a `@param` tag. The `@param` on the constructor is sufficient for static analysis and IDE support.
 - **Use Webmozart Assert `nullOr*` methods**: Prefer `Assert::nullOrEmail()`, `Assert::nullOrRegex()`, `Assert::nullOrGreaterThan()`, `Assert::nullOrNotEmpty()`, etc. over manual `if (null !== $value) { Assert::...($value); }` checks. They handle null gracefully and reduce boilerplate.
 
