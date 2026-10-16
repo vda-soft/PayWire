@@ -185,7 +185,7 @@ Location: src/PayWire/Gateway/PayU/src/Domain/Enum/.
 Each stage ends with an entry in the progress log and requires acceptance before moving on.
 
 - [x] Stage 0 - Update this spec + add http-foundation dependency to Bridge
-- [ ] Stage 1 - OrderCreateRequestExtension interface; move/adjust Settings VO (implements interface)
+- [x] Stage 1 - OrderCreateRequestExtension interface; move/adjust Settings VO (implements interface)
 - [ ] Stage 2 - Enums (PayMethodType and others) + integration with PayMethod
 - [ ] Stage 3 - 3DS VOs: Browser, ThreeDsAuthentication, RiskData + ThreeDsExtension
 - [ ] Stage 4 - Remaining extensions: Descriptions, PaymentTerms, Marketplace, Credit, Donation, PayMethods, ShoppingCarts
@@ -211,6 +211,16 @@ Each stage ends with an entry in the progress log and requires acceptance before
 - Interface renamed: PayUExtension -> OrderCreateRequestExtension
 - Client API: $request->with(...$extensions) - in-place mutation returning void; duplicates override by key()
 - continueUrl stays in core per user decision; Option A accepted for the rest
+
+### 2026-10-16 - Stage 1
+
+- Created Domain/OrderCreateRequestExtension.php (key() + JsonSerializable)
+- Moved Settings VO to Domain/ValueObject/Settings.php; implements OrderCreateRequestExtension (key 'settings')
+- Deleted old Domain/Settings.php - it was dead code (OrderCreateRequest::$settings is a plain ?array, PayUGateway passes null, zero references)
+- Added tests/ValueObject/SettingsTest.php (7 tests)
+- Verified: phpunit OK (7 tests), phpstan OK, cs-fixer clean, phparkitect OK
+- No changes to existing files were needed
+- Correction: replaced deprecated expectExceptionMessage() with expectExceptionMessageIs() in SettingsTest; rule added to root AGENTS.md (Never section)
 
 ---
 

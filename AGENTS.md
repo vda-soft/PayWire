@@ -25,6 +25,7 @@
 - Never edit generated files by hand.
 - Never create direct ORM relationships between modules.
 - Never commit credentials, raw tokens, private keys, local-only ops files, or fork-only infrastructure notes into upstream-friendly branches.
+- Never use deprecated APIs or methods (e.g. PHPUnit's `expectExceptionMessage()` — use `expectExceptionMessageIs()` / `expectExceptionMessageIsOrContains()`). Check vendor deprecation annotations before writing code.
 
 ## Scripts
 
