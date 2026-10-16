@@ -8,6 +8,7 @@
     "doctrine/orm": "^3.7",
     "psr/http-client": "^1.0",
     "symfony/dependency-injection": "^8.1",
+    "symfony/http-foundation": "^8.1",
     "symfony/messenger": "^8.1",
     "vda-soft/paywire-core": "dev-main",
     "symfony/property-access": "^8.1",
