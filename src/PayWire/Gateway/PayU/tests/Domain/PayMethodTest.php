@@ -8,7 +8,6 @@ use PayWire\Gateway\PayU\Domain\Enum\AuthorizationType;
 use PayWire\Gateway\PayU\Domain\Enum\BlikCountryCode;
 use PayWire\Gateway\PayU\Domain\Enum\PayMethodType;
 use PayWire\Gateway\PayU\Domain\Enum\SourcePaymentFlow;
-use PayWire\Gateway\PayU\Domain\Enum\ThreeDsStatus;
 use PayWire\Gateway\PayU\Domain\PayMethod;
 use PayWire\Gateway\PayU\Domain\ValueObject\BlikData;
 use PayWire\Gateway\PayU\Domain\ValueObject\Card;
@@ -16,7 +15,7 @@ use PayWire\Gateway\PayU\Domain\ValueObject\CardInstallments;
 use PayWire\Gateway\PayU\Domain\ValueObject\ClickToPayMastercard;
 use PayWire\Gateway\PayU\Domain\ValueObject\ClickToPayVisa;
 use PayWire\Gateway\PayU\Domain\ValueObject\SpecificData;
-use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDsData;
+use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\ThreeDsData;
 use PHPUnit\Framework\TestCase;
 use Webmozart\Assert\InvalidArgumentException;
 
@@ -97,16 +96,13 @@ final class PayMethodTest extends TestCase
 
     public function testClickToPayMastercardNamedConstructorWrapsPayloadUnderMastercardKey(): void
     {
-        $payMethod = PayMethod::clickToPayMastercard(new ClickToPayMastercard('corr-2', 'card-9'));
+        $payMethod = PayMethod::clickToPayMastercard(new ClickToPayMastercard('corr-1'));
 
         self::assertSame(
             [
                 'type' => 'PBL',
                 'value' => 'c',
-                'clickToPay' => ['mastercard' => [
-                    'srcCorrelationId' => 'corr-2',
-                    'srcDigitalCardId' => 'card-9',
-                ]],
+                'clickToPay' => ['mastercard' => ['srcCorrelationId' => 'corr-1']],
             ],
             \json_decode(\json_encode($payMethod, JSON_THROW_ON_ERROR), true)
         );
@@ -115,16 +111,20 @@ final class PayMethodTest extends TestCase
     public function testDigitalWalletNamedConstructorGroupsWalletPayload(): void
     {
         $payMethod = PayMethod::digitalWallet(
-            card: new Card(number: '4111111111111111'),
-            threeDsData: new ThreeDsData(status3Ds: ThreeDsStatus::Successful, dsTransactionId: 'tx-1'),
+            card: new Card(number: '5100052384536818', expirationMonth: '11', expirationYear: '2030'),
+            threeDsData: new ThreeDsData(tavv: 'AgAAAHsAodvkMRYBFT8CgOpQEAA='),
             sourcePaymentFlow: SourcePaymentFlow::VisaMobile,
         );
 
         self::assertSame(
             [
                 'type' => 'PAYMENT_WALL',
-                'card' => ['number' => '4111111111111111'],
-                'threeDsData' => ['status3Ds' => 'Y', 'dsTransactionId' => 'tx-1'],
+                'card' => [
+                    'number' => '5100052384536818',
+                    'expirationMonth' => '11',
+                    'expirationYear' => '2030',
+                ],
+                'threeDsData' => ['tavv' => 'AgAAAHsAodvkMRYBFT8CgOpQEAA='],
                 'sourcePaymentFlow' => 'VISA_MOBILE',
             ],
             \json_decode(\json_encode($payMethod, JSON_THROW_ON_ERROR), true)
@@ -165,10 +165,7 @@ final class PayMethodTest extends TestCase
     {
         $payMethod = PayMethod::blikAuthorizationCode(code: '777123');
 
-        self::assertSame(
-            ['type' => 'BLIK_AUTHORIZATION_CODE', 'value' => '777123'],
-            $payMethod->jsonSerialize()
-        );
+        self::assertSame(['type' => 'BLIK_AUTHORIZATION_CODE', 'value' => '777123'], $payMethod->jsonSerialize());
     }
 
     public function testBlikAuthorizationCodeAttachesBlikData(): void
@@ -192,10 +189,7 @@ final class PayMethodTest extends TestCase
     {
         $payMethod = PayMethod::blikToken(token: 'TOKEN123');
 
-        self::assertSame(
-            ['type' => 'BLIK_TOKEN', 'value' => 'TOKEN123'],
-            $payMethod->jsonSerialize()
-        );
+        self::assertSame(['type' => 'BLIK_TOKEN', 'value' => 'TOKEN123'], $payMethod->jsonSerialize());
     }
 
     public function testEmptyValueThrows(): void

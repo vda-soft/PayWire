@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PayWire\Gateway\PayU\Tests\ValueObject;
 
 use PayWire\Gateway\PayU\Domain\Enum\ThreeDsStatus;
-use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDsData;
+use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\ThreeDsData;
 use PHPUnit\Framework\TestCase;
 use Webmozart\Assert\InvalidArgumentException;
 

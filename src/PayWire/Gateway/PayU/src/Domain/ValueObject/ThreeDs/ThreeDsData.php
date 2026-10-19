@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace PayWire\Gateway\PayU\Domain\ValueObject;
+namespace PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs;
 
 use PayWire\Gateway\PayU\Domain\Enum\ThreeDsStatus;
 use Webmozart\Assert\Assert;

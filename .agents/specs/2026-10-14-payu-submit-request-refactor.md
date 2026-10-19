@@ -3,7 +3,7 @@
 **Date**: 2026-10-14
 **Status**: In Progress
 **Author**: Grilling session outcome
-**Last updated**: 2026-10-16 - verification against PayU API v2.1 and codebase; decisions P1-P3; minimal core + OrderCreateRequestExtension design; Stage 2b PayMethod payload VOs; sandbox verification of payMethod required fields (decision #10); Stage 2c PayMethod named constructors + relaxed required fields
+**Last updated**: 2026-10-16 - verification against PayU API v2.1 and codebase; decisions P1-P3; minimal core + OrderCreateRequestExtension design; Stage 2b PayMethod payload VOs; sandbox verification of payMethod required fields (decision #10); Stage 2c PayMethod named constructors + relaxed required fields; Stage 2d BLIK named constructors + wallet authorizationCode research; Stage 3 3DS VOs (Browser, Exemption, ThreeDsAuthentication, RiskData) + ThreeDsExtension
 
 ---
 
@@ -189,7 +189,7 @@ Each stage ends with an entry in the progress log and requires acceptance before
 - [x] Stage 0 - Update this spec + add http-foundation dependency to Bridge
 - [x] Stage 1 - OrderCreateRequestExtension interface; move/adjust Settings VO (implements interface)
 - [x] Stage 2 - Enums (PayMethodType and others) + integration with PayMethod
-- [ ] Stage 3 - 3DS VOs: Browser, ThreeDsAuthentication, RiskData + ThreeDsExtension
+- [x] Stage 3 - 3DS VOs: Browser, ThreeDsAuthentication, RiskData + ThreeDsExtension
 - [ ] Stage 4 - Remaining extensions: Descriptions, PaymentTerms, Marketplace, Credit, Donation, PayMethods, ShoppingCarts
 - [ ] Stage 5 - Refactor OrderCreateRequest (minimal core + extensions) + update PayUGateway
 - [ ] Stage 6 - customerIp: Core interface + Bridge implementation + PayUGateway wiring
@@ -310,6 +310,19 @@ Consequence for PayMethod:
 - Apple Pay payload **unverified**: the "Creating an Apple Pay Order" section is unreachable (page truncates mid-content on fetch; tried EN, PL and anchor URLs). Wallet named constructors deliberately deferred until sandbox verification - the required `value` selector (`ap`) is ambiguous and must not be hardcoded on speculation
 - Tests: PayMethodTest gained 4 BLIK tests; `testJsonSerializeSerializesNestedValueObjects` no longer passes `blikData` through `of()`
 - Verified: phpunit OK (65 tests, 107 assertions), phpstan OK, cs-fixer clean, phparkitect OK
+
+### 2026-10-16 - Stage 3 (3DS VOs + ThreeDsExtension)
+
+- Created `Domain/ValueObject/Browser.php` - all 9 fields of the KB `browser` schema are **required**; `javaEnabled` is boolean, the rest are strings. The schema declares `screenWidth`/`screenHeight`/`timezoneOffset`/`colorDepth` as `type: string`, so they are kept as strings instead of inventing int coercion. `language` maxLength 8
+- Created `Domain/ValueObject/Exemption.php` - `value` (ExemptionValue) + `rejectionHandling` (RejectionHandling) required, `riskScore` maxLength 128. Per the spec note above, exemption is an object, not a bare enum
+- Created `Domain/ValueObject/ThreeDsAuthentication.php` - holds `challengeRequested`, `exemption`, `browser`. All optional: the KB `threeDsAuthentication` schema declares **no** required fields
+- Created `Domain/ValueObject/RiskData.php` - thin wrapper over `Browser`, which is required in the KB `riskData` schema
+- Created `Domain/Extension/ThreeDsExtension.php` - groups `threeDsAuthentication` + `riskData` + `deviceFingerprint`, `key()` = `three_ds`. First class in the new `Domain/Extension/` namespace
+- `deviceFingerprint` validated as string maxLength 255 per decision #8; KB confirms it is a string, not an object
+- **No `exemption` XOR `challengeRequested` invariant.** The KB describes exemption as "Exclusive with challengeRequested", but there is no evidence PayU enforces it. Consistent with decision #10: prefer passing the payload through over over-restricting on an unverified rule
+- **Deferred - documented gap:** `sdk`, `recurring`, `cardholder` and `merchantRiskIndicator` are nested objects of `threeDsAuthentication` that are not modelled yet. Precedent: the spec already defers `merchantRiskIndicator` (YAGNI). Unlike `PayMethod`, which keeps `of()` as an escape hatch, these fields are currently **unreachable** through the VO - flagged for a user decision before Stage 4
+- Tests: 16 new (BrowserTest 4, ExemptionTest 3, ThreeDsAuthenticationTest 3, RiskDataTest 1, ThreeDsExtensionTest 5)
+- Verified: phpunit OK (81 tests, 124 assertions), phpstan OK, cs-fixer clean, phparkitect OK
 
 ---
 

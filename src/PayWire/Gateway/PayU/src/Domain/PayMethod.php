@@ -14,7 +14,7 @@ use PayWire\Gateway\PayU\Domain\ValueObject\ClickToPay;
 use PayWire\Gateway\PayU\Domain\ValueObject\ClickToPayMastercard;
 use PayWire\Gateway\PayU\Domain\ValueObject\ClickToPayVisa;
 use PayWire\Gateway\PayU\Domain\ValueObject\SpecificData;
-use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDsData;
+use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\ThreeDsData;
 use Webmozart\Assert\Assert;
 
 final readonly class PayMethod implements \JsonSerializable
