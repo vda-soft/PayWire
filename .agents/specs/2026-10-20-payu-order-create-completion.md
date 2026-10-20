@@ -394,6 +394,14 @@ Etap oznaczony jako opcjonalny dla wykonawcy.
     łamiąca ogranicza się do konstruktora `CustomerReference` (8 wywołań w testach).
   - Resolver zostaje w Bridge, ale wywoływany jest przy **budowaniu commanda** (kod użytkownika),
     nie w handlerze ani w gateway.
+- **2026-10-20 (S0 krok 1 — GOTOWE)** — `key()` usunięty z `OrderCreateRequestExtension`,
+  `Settings::key()` i `ThreeDsExtension::key()` usunięte. `Settings::jsonSerialize()` owija własne
+  dane w `['settings' => ...]`; gdy wszystkie pola są `null` → `[]` (nie wysyła pustego obiektu).
+  `ThreeDsExtension::jsonSerialize()` bez zmian — już zwracał fragmenty na top-level.
+  Testy: `SettingsTest` (+nowy `testJsonSerializeWrapsOnlySetFields`), `ThreeDsExtensionTest`.
+  Weryfikacja: phpunit 132/132, phpstan OK, cs-fixer clean.
+  **Kolejność wykonawcza przeksekwoencjonowana** — `with()` (S0 pkt 4) przeniesione do kroku 6,
+  bo `OrderCreateRequest` nie ma ani kolekcji extensions, ani `with()`.
 - **2026-10-20 (D12, D13)** — Doprecyzowany kontrakt `CustomerIpResolver` z konkretnym kodem
   (Core: `CustomerIp`, `CustomerIpNotResolvable`, interfejs; Bridge:
   `SymfonyCustomerIpResolver` w `Infrastructure/Http/`). Zweryfikowane: `Assert::ip()` dostępny

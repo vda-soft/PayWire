@@ -26,6 +26,7 @@
 - Never create direct ORM relationships between modules.
 - Never commit credentials, raw tokens, private keys, local-only ops files, or fork-only infrastructure notes into upstream-friendly branches.
 - Never use deprecated APIs or methods (e.g. PHPUnit's `expectExceptionMessage()` — use `expectExceptionMessageIs()` / `expectExceptionMessageIsOrContains()`). Check vendor deprecation annotations before writing code.
+- Never create commits or stage changes (`git commit`, `git add`) — propose the commit name and let the user commit.
 
 ## Scripts
 
@@ -57,7 +58,8 @@ Choose the right script:
 2.  **Subagent strategy**: Use subagents liberally to keep main context clean. Offload research, parallel analysis, and side tasks. For asynchronous tasks that don't require immediate results, run subagents in the background. One task per subagent.
 3.  **Self-improvement**: After corrections, scan `.agents/lessons.md`; update one tagged lesson record + index row or the relevant AGENTS.md. Never bulk-read lessons.
 4.  **Verification**: Run tests, check build, suggest user verification. Ask: "Would a staff engineer approve this?"
-5.  **Elegance**: For non-trivial changes, pause and ask "is there a more elegant way?" Skip for simple fixes.
+5.  **Commit name**: After a stage or step is finished and verified, propose one English commit name the user can apply, following the repo convention `<Module> - <what changed>`. Name the concrete change — what was added, removed, or renamed, and the class or behavior involved — not the intent. Reject your own draft if it would read identically on any other change: no bare "refactor", "improve", "clean up", "update", or "enhance", and no `feat:`/`chore:` prefixes the repo does not use. Bad: `PayU - refactor extensions`. Good: `PayU - drop key() from order create extensions`.
+6.  **Elegance**: For non-trivial changes, pause and ask "is there a more elegant way?" Skip for simple fixes.
 
 ## Monorepo Structure
 
