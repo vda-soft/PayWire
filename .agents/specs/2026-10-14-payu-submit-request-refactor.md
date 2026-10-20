@@ -1,9 +1,19 @@
 # Spec: PayU SubmitRequest Refactor
 
 **Date**: 2026-10-14
-**Status**: In Progress
+**Status**: **CLOSED / SUPERSEDED** by [`2026-10-20-payu-order-create-completion.md`](2026-10-20-payu-order-create-completion.md)
 **Author**: Grilling session outcome
-**Last updated**: 2026-10-16 - verification against PayU API v2.1 and codebase; decisions P1-P3; minimal core + OrderCreateRequestExtension design; Stage 2b PayMethod payload VOs; sandbox verification of payMethod required fields (decision #10); Stage 2c PayMethod named constructors + relaxed required fields; Stage 2d BLIK named constructors + wallet authorizationCode research; Stage 3 3DS VOs (Browser, Exemption, ThreeDsAuthentication, RiskData) + ThreeDsExtension
+**Last updated**: 2026-10-20 - spec zamknięty i przekazany do `2026-10-20-payu-order-create-completion.md`; robota z 19.10 (13 VO w `ValueObject/ThreeDs/`) udokumentowana w progress log
+
+---
+
+> **⚠️ SPEC ZAMKNIĘTY (2026-10-20).**
+> Realizacja zatrzymała się na Stage 3. Kod zawiera dodatkowo pracę z **19.10** nie opisaną tutaj
+> (13 VO w `Domain/ValueObject/ThreeDs/`), a część decyzji została zmieniona — m.in. model extension
+> bez `key()` (D1), `customerIp` w `CustomerReference` dostarczany commandem (D3) i konwencja
+> numeryczna „wszystko jako string" (D2).
+> **Kontynuacja:** [`2026-10-20-payu-order-create-completion.md`](2026-10-20-payu-order-create-completion.md).
+> Ten dokument pozostaje jako zapis historyczny (Stages 1–3).
 
 ---
 
@@ -190,10 +200,13 @@ Each stage ends with an entry in the progress log and requires acceptance before
 - [x] Stage 1 - OrderCreateRequestExtension interface; move/adjust Settings VO (implements interface)
 - [x] Stage 2 - Enums (PayMethodType and others) + integration with PayMethod
 - [x] Stage 3 - 3DS VOs: Browser, ThreeDsAuthentication, RiskData + ThreeDsExtension
-- [ ] Stage 4 - Remaining extensions: Descriptions, PaymentTerms, Marketplace, Credit, Donation, PayMethods, ShoppingCarts
-- [ ] Stage 5 - Refactor OrderCreateRequest (minimal core + extensions) + update PayUGateway
-- [ ] Stage 6 - customerIp: Core interface + Bridge implementation + PayUGateway wiring
-- [ ] Stage 7 - Tests + full verification (composer ci)
+- [ ] ~~Stage 4~~ - **moved to successor spec** (S3) - scope changed: Descriptions, MCPData, PayMethods, ShoppingCarts, Credit, Donation, Submerchant
+- [ ] ~~Stage 5~~ - **moved to successor spec** (S4) - scope changed: numeric fields now serialize as strings (D2)
+- [ ] ~~Stage 6~~ - **moved to successor spec** (S5) - **redesigned**: IP captured at `Payment` creation, not in the gateway (D3)
+- [ ] ~~Stage 7~~ - **moved to successor spec** (S6/S7) - `submit()` implementation + phparkitect rules
+
+> Stages 4-7 were never started in this spec. Their (revised) scope lives in
+> [`2026-10-20-payu-order-create-completion.md`](2026-10-20-payu-order-create-completion.md).
 
 ---
 
@@ -323,6 +336,40 @@ Consequence for PayMethod:
 - **Deferred - documented gap:** `sdk`, `recurring`, `cardholder` and `merchantRiskIndicator` are nested objects of `threeDsAuthentication` that are not modelled yet. Precedent: the spec already defers `merchantRiskIndicator` (YAGNI). Unlike `PayMethod`, which keeps `of()` as an escape hatch, these fields are currently **unreachable** through the VO - flagged for a user decision before Stage 4
 - Tests: 16 new (BrowserTest 4, ExemptionTest 3, ThreeDsAuthenticationTest 3, RiskDataTest 1, ThreeDsExtensionTest 5)
 - Verified: phpunit OK (81 tests, 124 assertions), phpstan OK, cs-fixer clean, phparkitect OK
+
+### 2026-10-19 - undocumented work (recorded retroactively on 2026-10-20)
+
+- The "documented gap" from Stage 3 was closed: `sdk`, `recurring`, `cardholder`,
+  `merchantRiskIndicator` were modelled as VOs
+- All 3DS VOs moved to a new sub-namespace `Domain/ValueObject/ThreeDs/` (13 classes) - **not
+  reflected in this spec's "Files to Create" section**
+- New tests added: `SdkTest`, `MerchantRiskIndicatorTest`, `CardholderTest`, `RecurringTest`,
+  `AccountInformationTest`, `BillingAddressTest`, `MerchantFundsTest`, `SdkEphemPubKeyTest`
+- `Browser`/`Sdk` numeric fields (`screenWidth`, `screenHeight`, `timezoneOffset`, `colorDepth`,
+  `sdkMaxTimeout`) were changed from `string` to `int` with a cast in `jsonSerialize()` - the
+  OpenAPI declares them as `type: string`, but PayU examples send them as strings too; the int
+  domain type with a serialization cast was chosen
+- **Not verified in sandbox** - see D2 in the successor spec
+
+### 2026-10-20 - spec closed
+
+- Realization stopped at Stage 3; Stage 4-7 never started
+- `PayUGateway::submit()` is still a stub; `prepareSubmitRequest()` hardcodes `customerIp: '127.0.0.1'`
+- Decisions reversed / refined in the successor spec:
+  - **D1** - `key()` removed from `OrderCreateRequestExtension`; extensions merge via
+    `jsonSerialize()` fragments instead of a synthetic grouping key (`three_ds` is not a PayU key)
+  - **D2** - all numeric wire fields serialize as strings (KB `payu-api-ref.yaml:1071-1078`:
+    `totalAmount` has `type: string`, `example: '3200'`); `OrderCreateRequest::$totalAmount` and
+    `$validityTime` must be cast
+  - **D3** - `customerIp` captured at dispatch time and carried by the `InitializePayment` command
+    (async-safe), stored as a `CustomerIp` VO **inside `CustomerReference`** (not flat on
+    `Payment`); `CustomerIpResolver` lives in the Bridge but is called by user code when building
+    the command, not by the handler or the gateway
+  - **D4** - `orderType`/`shipIndicator` become enums (values confirmed in KB
+    `payu-api-ref.yaml:7123-7139`), reversing decision #9 (YAGNI)
+  - **D10/D11** - phparkitect rules for gateways/bridges; nested `.git` dirs removed;
+    `vda-soft/paywire-core` added to `PayU/composer.json`
+- Successor: [`2026-10-20-payu-order-create-completion.md`](2026-10-20-payu-order-create-completion.md)
 
 ---
 
