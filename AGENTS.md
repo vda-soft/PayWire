@@ -54,7 +54,7 @@ Choose the right script:
 
 ## Workflow Orchestration
 
-1.  **Spec-first**: Enter plan mode for non-trivial tasks (3+ steps or architectural decisions). Check `.agents/specs/` before coding; name new spec files `{YYYY-MM-DD}-{kebab-case-title}.md`. Skip for small fixes.
+1.  **Spec-first**: Enter plan mode for non-trivial tasks (3+ steps or architectural decisions). Check `.agents/specs/` before coding; name new spec files `{YYYY-MM-DD}-{kebab-case-title}.md`. Skip for small fixes. Write spec on English.
 2.  **Subagent strategy**: Use subagents liberally to keep main context clean. Offload research, parallel analysis, and side tasks. For asynchronous tasks that don't require immediate results, run subagents in the background. One task per subagent.
 3.  **Self-improvement**: After corrections, scan `.agents/lessons.md`; update one tagged lesson record + index row or the relevant AGENTS.md. Never bulk-read lessons.
 4.  **Verification**: Run tests, check build, suggest user verification. Ask: "Would a staff engineer approve this?"

@@ -1,134 +1,136 @@
-# Spec: Dokończenie warstwy `OrderCreateRequest` (PayU) — extensions, `customerIp`, `submit()`
+# Spec: Completing the `OrderCreateRequest` layer (PayU) — extensions, `customerIp`, `submit()`
 
-- **Data:** 2026-10-20
-- **Status:** Zaplanowane — **niezaimplementowane** (czeka na sygnał do kodowania)
-- **Poprzednik:** [`2026-10-14-payu-submit-request-refactor.md`](2026-10-14-payu-submit-request-refactor.md) — **zamknięty**, częściowo niezrealizowany
-- **Moduły:** `src/PayWire/Core`, `src/PayWire/Gateway/PayU`, `src/PayWire/Bridge/Symfony`
-
----
-
-## Cel
-
-Dokończyć warstwę tworzenia zamówienia PayU: skorygować model extension (usunięcie sztucznego `key()`),
-dodać pozostałe grupy pól jako extensions, zrefaktoryzować `OrderCreateRequest` do modelu
-„core + extensions", przenieść pobieranie `customerIp` do momentu tworzenia `Payment`
-(zapis w agregacie zamiast placeholder'a w gateway), oraz zaimplementować `PayUGateway::submit()`.
+- **Date:** 2026-10-20
+- **Status:** In progress — **S0 closed** (1/8 stages); stages reordered into execution order on 2026-10-21 (S1–S7)
+- **Predecessor:** [`2026-10-14-payu-submit-request-refactor.md`](2026-10-14-payu-submit-request-refactor.md) — **closed**, partially unimplemented
+- **Modules:** `src/PayWire/Core`, `src/PayWire/Gateway/PayU`, `src/PayWire/Bridge/Symfony`
 
 ---
 
-## Kontekst — stan faktyczny vs. poprzedni spec
+## Goal
 
-Poprzedni spec (`2026-10-14`) zakończył progress log na **Stage 3 (2026-10-16)**, ale kod zawiera
-prace z **19.10**, nieopisane w spec:
+Complete the PayU order creation layer: correct the extension model (drop the artificial `key()`),
+add the remaining field groups as extensions, refactor `OrderCreateRequest` into a
+"core + extensions" model, move `customerIp` resolution to `Payment` creation time
+(persisted on the aggregate instead of a placeholder in the gateway), and implement
+`PayUGateway::submit()`.
 
-| Co jest w kodzie | Co mówił poprzedni spec |
+---
+
+## Context — actual state vs. the previous spec
+
+The previous spec (`2026-10-14`) ended its progress log at **Stage 3 (2026-10-16)**, but the code
+contains work from **19.10** not described in the spec:
+
+| What is in the code | What the previous spec said |
 |---|---|
-| `Domain/ValueObject/ThreeDs/` — 13 VO (`Sdk`, `SdkEphemPubKey`, `MerchantRiskIndicator`, `Cardholder`, `Recurring`, `AccountInformation`, `BillingAddress`, `MerchantFunds`, `Browser`, `Exemption`, `RiskData`, `ThreeDsAuthentication`, `ThreeDsData`) | Stage 3 = 4 VO + jawny *„documented gap"* dla `sdk`/`recurring`/`cardholder`/`merchantRiskIndicator` |
-| Testy: `SdkTest`, `MerchantRiskIndicatorTest`, `CardholderTest`, `RecurringTest`, `AccountInformationTest`, `BillingAddressTest`, `MerchantFundsTest`, `SdkEphemPubKeyTest` | progress log kończy się na 81 testach |
-| Ścieżki `Domain/ValueObject/ThreeDs/*` | *„Files to Create"* wymienia `Domain/ValueObject/Browser.php` itd. |
+| `Domain/ValueObject/ThreeDs/` — 13 VOs (`Sdk`, `SdkEphemPubKey`, `MerchantRiskIndicator`, `Cardholder`, `Recurring`, `AccountInformation`, `BillingAddress`, `MerchantFunds`, `Browser`, `Exemption`, `RiskData`, `ThreeDsAuthentication`, `ThreeDsData`) | Stage 3 = 4 VOs + an explicit *"documented gap"* for `sdk`/`recurring`/`cardholder`/`merchantRiskIndicator` |
+| Tests: `SdkTest`, `MerchantRiskIndicatorTest`, `CardholderTest`, `RecurringTest`, `AccountInformationTest`, `BillingAddressTest`, `MerchantFundsTest`, `SdkEphemPubKeyTest` | progress log ends at 81 tests |
+| Paths `Domain/ValueObject/ThreeDs/*` | *"Files to Create"* lists `Domain/ValueObject/Browser.php` etc. |
 
-**Wniosek:** *„documented gap"* ze Stage 3 został zamknięty, VO przeniesione do sub-namespace'u —
-bez aktualizacji speca. Niniejszy spec przejmuje dalece.
+**Conclusion:** the *"documented gap"* from Stage 3 has been closed and the VOs moved into a
+sub-namespace — without updating the spec. This spec takes over from there.
 
-### Co jest już zrobione i nie wchodzi w zakres tego specu
+### Already done and out of scope for this spec
 
 - `OrderCreateRequestExtension` + `Settings` + `ThreeDsExtension` (Stage 1)
-- `PayMethod` z named constructors (Stage 2)
-- 13 VO w `Domain/ValueObject/ThreeDs/` + ich testy (Stage 3 + robota z 19.10)
-- `PayUGateway::prepareSubmitRequest()` mapujący `Payment` → `OrderCreateRequest`
+- `PayMethod` with named constructors (Stage 2)
+- 13 VOs in `Domain/ValueObject/ThreeDs/` + their tests (Stage 3 + work from 19.10)
+- `PayUGateway::prepareSubmitRequest()` mapping `Payment` → `OrderCreateRequest`
 
 ---
 
-## Decyzje (nowe)
+## Decisions (new)
 
-### D1. Model extension bez `key()` — merge fragmentów `jsonSerialize()`
+### D1. Extension model without `key()` — merge `jsonSerialize()` fragments
 
-`three_ds` **nie jest kluczem PayU**. Sztuczny identyfikator grupujący wyciekał do publicznego API
-i sugerował klucz payloadu, którym nie jest.
+`three_ds` **is not a PayU key**. The artificial grouping identifier leaked into the public API
+and suggested a payload key that it is not.
 
-- `OrderCreateRequestExtension` staje się markerem bez metod:
+- `OrderCreateRequestExtension` becomes a marker without methods:
   ```php
   interface OrderCreateRequestExtension extends \JsonSerializable
   {
   }
   ```
-- Każdy extension sam zwraca gotowy fragment payloadu (`threeDsAuthentication`, `riskData`,
-  `deviceFingerprint` na top-level).
-- `Settings::jsonSerialize()` owija własne dane w `['settings' => ...]` — staje się samodzielnym
-  fragmentem, bez wrappera.
-- `OrderCreateRequest::with()` deduplikuje po `$extension::class` (silne typowo), nie po stringu.
-- **Lokalizacja:** klasy grupujące wiele pól PayU → `Domain/Extension/`; VO mapujące 1:1 na pole
-  (np. `Settings`) → zostaje w `Domain/ValueObject/` i implementuje marker.
+- Each extension returns its own ready-made payload fragment (`threeDsAuthentication`, `riskData`,
+  `deviceFingerprint` at top level).
+- `Settings::jsonSerialize()` wraps its own data in `['settings' => ...]` — it becomes a
+  self-contained fragment, without a wrapper.
+- `OrderCreateRequest::with()` deduplicates by `$extension::class` (strong typing), not by string.
+- **Location:** classes grouping multiple PayU fields → `Domain/Extension/`; VOs mapping 1:1 to a field
+  (e.g. `Settings`) → stay in `Domain/ValueObject/` and implement the marker.
 
-**Usuwane:** `ThreeDsExtension::key()`, `Settings::key()`, `key()` z interfejsu, asercje na
-`'three_ds'`/`'settings'` w testach.
+**Removed:** `ThreeDsExtension::key()`, `Settings::key()`, `key()` from the interface, assertions on
+`'three_ds'`/`'settings'` in tests.
 
-### D2. Konwencja numeryczna na przewodzie — wszystko jako string
+### D2. Numeric convention on the wire — everything as a string
 
-Dowód z KB (`payu-api-ref.yaml:1071-1078`): `totalAmount` ma `type: string`, `example: '3200'`.
-Przykłady PayU używają stringów dla liczb — decyzja użytkownika, potwierdzona dokumentacją.
+Evidence from the KB (`payu-api-ref.yaml:1071-1078`): `totalAmount` has `type: string`,
+`example: '3200'`. PayU examples use strings for numbers — a user decision, confirmed by the
+documentation.
 
-| Pole | Klasa | Typ domenowy | Typ na przewodzie | Uwaga |
+| Field | Class | Domain type | Wire type | Note |
 |---|---|---|---|---|
-| `totalAmount` | `OrderCreateRequest` | `int` | `string` | **do zmiany** — dziś wychodzi liczba JSON |
-| `validityTime` | `OrderCreateRequest` | `?int` | `string` | **do zmiany** |
-| `amount` | `PayMethod` | `?string` | `string` | już OK |
-| `screenWidth`/`screenHeight`/`timezoneOffset`/`colorDepth` | `Browser` | `int` | `string` | już OK (cast) |
-| `sdkMaxTimeout` | `Sdk` | `int` | `string` | już OK (cast) |
+| `totalAmount` | `OrderCreateRequest` | `int` | `string` | **to change** — today it emits a JSON number |
+| `validityTime` | `OrderCreateRequest` | `?int` | `string` | **to change** |
+| `amount` | `PayMethod` | `?string` | `string` | already OK |
+| `screenWidth`/`screenHeight`/`timezoneOffset`/`colorDepth` | `Browser` | `int` | `string` | already OK (cast) |
+| `sdkMaxTimeout` | `Sdk` | `int` | `string` | already OK (cast) |
 
-Typy domenowe zostają najużyteczniejsze dla domeny (`int` tam, gdzie możliwa arytmetyka);
-cast do stringa odbywa się wyłącznie w `jsonSerialize()`.
+Domain types stay the most useful for the domain (`int` where arithmetic is possible);
+the cast to string happens exclusively in `jsonSerialize()`.
 
-### D3. `customerIp` — w `CustomerReference`, dostarczany commandem `InitializePayment`
+### D3. `customerIp` — in `CustomerReference`, supplied by the `InitializePayment` command
 
-**Uzasadnienie (decyzja użytkownika):** `InitializePayment` może być dispatchowany asynchronicznie
-(Messenger). Resolver wywołany **w handlerze** nie miałby wtedy dostępu do `RequestStack` — IP musi
-być rozstrzygnięte w momencie **dispatchu** i nieść się z commandem. `CustomerReference` jest
-obiektem domenowym trzymającym referencję do użytkownika, a nie danymi po stronie merchanta, więc IP
-należy do niego naturalnie.
+**Rationale (user decision):** `InitializePayment` may be dispatched asynchronously
+(Messenger). A resolver invoked **in the handler** would then have no access to `RequestStack` — the IP
+must be resolved at **dispatch** time and travel with the command. `CustomerReference` is
+a domain object holding a reference to the user, not merchant-side data, so the IP
+belongs to it naturally.
 
-- **VO `CustomerIp`** w `Core/Domain/Payment/` — `final readonly class`, walidacja w konstruktorze:
-  - `filter_var($ip, FILTER_VALIDATE_IP)` — akceptuje IPv4 i IPv6
-  - **jawne odrzucenie `0.0.0.0`** — KB (`payu-api-ref.yaml:1065-1068`): *„Note: 0.0.0.0 is not accepted."*
-- **Miejsce: `CustomerReference::$ip`** (wymagane), a nie osobne pole na `Payment`.
-  `CustomerReference` zyskuje trzeci parametr konstruktora:
+- **`CustomerIp` VO** in `Core/Domain/Payment/` — `final readonly class`, validation in the constructor:
+  - `filter_var($ip, FILTER_VALIDATE_IP)` — accepts IPv4 and IPv6
+  - **explicit rejection of `0.0.0.0`** — KB (`payu-api-ref.yaml:1065-1068`): *"Note: 0.0.0.0 is not accepted."*
+- **Location: `CustomerReference::$ip`** (required), not a separate field on `Payment`.
+  `CustomerReference` gains a third constructor parameter:
   `__construct(string $email, string $id, CustomerIp $ip)`.
-  - `jsonSerialize()` zwraca `{email, id, ip}` — zmiana kontraktu, zamierzona.
-  - Dostęp przez istniejącą relację: `$payment->customer->ip` — bez nowego pola na agregacie.
-- **Dlaczego to działa z async:** `InitializePayment` **już** nosi `CustomerReference $customer`
-  (potwierdzone w kodzie). Dodanie `ip` do `CustomerReference` automatycznie przenosi IP przez
+  - `jsonSerialize()` returns `{email, id, ip}` — a contract change, intended.
+  - Access via the existing relation: `$payment->customer->ip` — no new field on the aggregate.
+- **Why this works with async:** `InitializePayment` **already** carries `CustomerReference $customer`
+  (confirmed in the code). Adding `ip` to `CustomerReference` automatically moves the IP through
   command → handler → `Payment::initialize()`.
-  - **`InitializePaymentHandler` — bez zmian.**
-  - **`Payment::initialize()` — bez zmian sygnatury** (nadal przyjmuje `CustomerReference`).
-  - Cała zmiana łamiąca ogranicza się do konstruktora `CustomerReference`.
-- **Źródło IP — resolver wywoływany przy budowaniu commanda**, nie w handlerze i nie w gateway:
-  - interfejs `CustomerIpResolver` w Core (`resolve(): CustomerIp`) — **konkretny kontrakt w D12**
-  - implementacja w Bridge (`SymfonyCustomerIpResolver`) — czyta `RequestStack::getCurrentRequest()`,
-    bierze `getClientIp()`, zwraca `new CustomerIp($ip)`
-  - kod użytkownika (kontroler) wstrzykuje resolver i przekazuje wynik do `new CustomerReference(...)`
-  - `PayUGateway::prepareSubmitRequest()` czyta `$payment->customer->ip` zamiast placeholder'a
-    `'127.0.0.1'` (linia 28) — **resolver nie wchodzi do konstruktora gateway**
-  - **Nadpisywalność:** użytkownik nadpisuje alias `CustomerIpResolver` w Symfony DI — bez żadnej
-    zmiany w bibliotece
-  - **`InitializePaymentFactory` rozważone i odrzucone** — uzasadnienie w D13
-- **Brak requestu** (CLI, konsumer, cron) → wyjątek `CustomerIpNotResolvable`. Fail-fast przy
-  dispatchu jest lepszy niż ciche wysłanie fałszywego IP.
-- **PII:** IP **nie** trafia do domenowych eventów ani do `Payment::$eventLog` — minimalizacja
-  rozprzestrzeniania danych osobowych.
-- **Persystencja:** `Payment` jest encją Doctrine (`DoctrinePaymentRepository`). Mapowanie ORM nie
-  istnieje jeszcze w repo — gdy zostanie wprowadzone, `customerIp` musi być zmapowane razem z
-  `CustomerReference` (kolumna string albo embedded VO).
-- **Zmiana łamiąca:** konstruktor `CustomerReference` — aktualizacja 7 wywołań w `PaymentTest`
-  oraz 1 w `Bridge/tests/InitializePaymentTest.php` (łącznie 8, potwierdzone grep'em).
-- **Uwaga (nazewnictwo):** `CustomerReference` dosłownie znaczy „referencja", a IP jest atrybutem
-  żądania, nie referencją do encji. Nazwa zostaje bez zmiany (churn bez zysku), ale jest to świadomy
-  kompromis — przy ewentualnym wprowadzeniu pełnego VO `Customer` (profil kupującego: telefon,
-  imię, nazwisko) warto rozważyć rozdzielenie „kim jest" od „skąd żąda".
+  - **`InitializePaymentHandler` — no changes.**
+  - **`Payment::initialize()` — no signature change** (still takes `CustomerReference`).
+  - The entire breaking change is limited to the `CustomerReference` constructor.
+- **IP source — a resolver invoked when building the command**, not in the handler and not in the gateway:
+  - `CustomerIpResolver` interface in Core (`resolve(): CustomerIp`) — **concrete contract in D12**
+  - implementation in Bridge (`SymfonyCustomerIpResolver`) — reads `RequestStack::getCurrentRequest()`,
+    takes `getClientIp()`, returns `new CustomerIp($ip)`
+  - user code (controller) injects the resolver and passes the result to `new CustomerReference(...)`
+  - `PayUGateway::prepareSubmitRequest()` reads `$payment->customer->ip` instead of the placeholder
+    `'127.0.0.1'` (line 28) — **the resolver does not enter the gateway constructor**
+  - **Overridability:** the user overrides the `CustomerIpResolver` alias in Symfony DI — without any
+    change in the library
+  - **`InitializePaymentFactory` considered and rejected** — rationale in D13
+- **No request** (CLI, consumer, cron) → `CustomerIpNotResolvable` exception. Fail-fast at
+  dispatch is better than silently sending a false IP.
+- **PII:** the IP **does not** enter domain events or `Payment::$eventLog` — minimizing
+  the spread of personal data.
+- **Persistence:** `Payment` is a Doctrine entity (`DoctrinePaymentRepository`). ORM mapping does not
+  exist in the repo yet — when it is introduced, `customerIp` must be mapped together with
+  `CustomerReference` (a string column or an embedded VO).
+- **Breaking change:** the `CustomerReference` constructor — update 7 calls in `PaymentTest`
+  and 1 in `Bridge/tests/InitializePaymentTest.php` (8 total, confirmed by grep).
+- **Note (naming):** `CustomerReference` literally means "reference", and the IP is an attribute
+  of the request, not a reference to an entity. The name stays unchanged (churn without gain), but this is a conscious
+  compromise — if a full `Customer` VO (buyer profile: phone,
+  first name, last name) is ever introduced, it is worth considering separating "who they are" from "where they request from".
 
-### D12. `CustomerIpResolver` — kontrakt i implementacja (konkret)
+### D12. `CustomerIpResolver` — contract and implementation (concrete)
 
-**Interfejs w Core, mechanizm w Bridge.** Core zna *pojęcie* „rozstrzygnij IP", Bridge zna
-*sposób*. Użytkownik podstawia własną implementację bez zmiany w bibliotece.
+**Interface in Core, mechanism in Bridge.** Core knows the *concept* "resolve the IP", Bridge knows
+the *way*. The user substitutes their own implementation without any change in the library.
 
 #### Core — `Domain/Payment/CustomerIp.php`
 
@@ -144,10 +146,10 @@ final readonly class CustomerIp
 }
 ```
 
-- `Assert::ip()` (webmozart/assert, potwierdzone w `vendor/webmozart/assert/src/Assert.php:915`)
-  akceptuje IPv4 i IPv6.
-- **Bez `JsonSerializable`.** `CustomerReference` serializuje `'ip' => $this->ip->value` —
-  zaimplementowanie `JsonSerializable` na VO wyprodukowałoby zagnieżdżenie `{ip: {ip: ...}}`.
+- `Assert::ip()` (webmozart/assert, confirmed in `vendor/webmozart/assert/src/Assert.php:915`)
+  accepts IPv4 and IPv6.
+- **No `JsonSerializable`.** `CustomerReference` serializes `'ip' => $this->ip->value` —
+  implementing `JsonSerializable` on the VO would produce a nested `{ip: {ip: ...}}`.
 
 #### Core — `Domain/Payment/CustomerIpNotResolvable.php`
 
@@ -161,9 +163,9 @@ final class CustomerIpNotResolvable extends \LogicException
 }
 ```
 
-- `\LogicException` — spójnie z `PaymentAlreadyInStatus` i `InvalidPaymentStateTransition`
-  (oba `extends \LogicException`, płasko w `Domain/Payment/`). Brak requestu przy dispatchu
-  commanda to błąd integracji, nie warunek środowiskowy.
+- `\LogicException` — consistent with `PaymentAlreadyInStatus` and `InvalidPaymentStateTransition`
+  (both `extends \LogicException`, flat in `Domain/Payment/`). A missing request at command dispatch
+  is an integration error, not an environmental condition.
 
 #### Core — `Domain/Payment/CustomerIpResolver.php`
 
@@ -206,208 +208,259 @@ final readonly class SymfonyCustomerIpResolver implements CustomerIpResolver
 }
 ```
 
-- `symfony/http-foundation: ^8.1` **jest już** w `Bridge/Symfony/composer.json` — brak zmiany
-  zależności.
-- `Request::getClientIp()` zamiast `getClientIps()[0]` — zwraca ten sam element (`[0]`), ale bez
-  zakotwiczenia na indeksie tablicy.
-- **Pułapka `trusted_proxies`:** Symfony honoruje `X-Forwarded-For`/`Forwarded` tylko gdy
-  `framework.trusted_proxies` jest skonfigurowane. Bez tego `getClientIp()` zwraca `REMOTE_ADDR`,
-  czyli **IP load-balancera**, a nie kupującego — cisza bez błędu. Wymaga dokumentacji w README
-  Bridge, nie kodu.
-- `SymfonyBridge` jest **pustą klasą** (brak `Extension`, brak `services.yaml` w Bridge) —
-  rejestracja po stronie aplikacji użytkownika:
+- `symfony/http-foundation: ^8.1` **is already** in `Bridge/Symfony/composer.json` — no dependency
+  change.
+- `Request::getClientIp()` instead of `getClientIps()[0]` — returns the same element (`[0]`), but without
+  anchoring on the array index.
+- **The `trusted_proxies` trap:** Symfony honors `X-Forwarded-For`/`Forwarded` only when
+  `framework.trusted_proxies` is configured. Without it, `getClientIp()` returns `REMOTE_ADDR`,
+  i.e. the **load balancer's IP**, not the buyer's — silence without an error. Requires documentation in the Bridge
+  README, not code.
+- `SymfonyBridge` is an **empty class** (no `Extension`, no `services.yaml` in Bridge) —
+  registration happens on the user application side:
 
 ```yaml
-# config/services.yaml użytkownika
+# user's config/services.yaml
 PayWire\Core\Domain\Payment\CustomerIpResolver:
     alias: PayWire\Bridge\Symfony\Infrastructure\Http\SymfonyCustomerIpResolver
 ```
 
-  Alias jawny, bo interfejs + jedna implementacja nie daje się rozstrzygnąć autowiringiem.
-  Podmiana na własny resolver = nadpisanie tego aliasu.
+  The alias is explicit because an interface + one implementation cannot be resolved by autowiring.
+  Substituting your own resolver = overriding this alias.
 
-### D13. `InitializePaymentFactory` — **odrzucone**
+### D13. `InitializePaymentFactory` — **rejected**
 
-Rozważane: helper w Core z wstrzykniętym `CustomerIpResolver`, zwracający gotowy command.
+Considered: a helper in Core with an injected `CustomerIpResolver`, returning a ready-made command.
 
-**Odrzucone — nie dodaje wartości:**
+**Rejected — adds no value:**
 
-1. **Pass-through.** Zero logiki, zero niezmienników ponad te, które już egzekwują
-   `CustomerReference` i `CustomerIp`. Owija konstruktor w konstruktor.
-2. **Zasłania kluczową właściwość D3.** Fabryka rozwiązująca IP *wewnątrz* `create()` sugeruje,
-   że IP jest rozstrzygane „później" — dokładnie ten błąd mentalny, którego D3 ma zapobiec.
-3. **Kontroler i tak ma `Request`.** `new CustomerIp($request->getClientIp())` to jedna linia;
-   resolver jest potrzebny tylko dla wymogu „łatwe do dekorowania".
-4. **Fail-fast już jest gwarantowany.** `CustomerReference` wymaga `CustomerIp` — zapomnienie to
-   błąd typu, nie niespodzianka w runtime.
-5. **YAGNI.** Gdy `InitializePayment` zyska kolejne wymagane pole, fabryka można dodać bez
-   żadnej zmiany łamiącej.
+1. **Pass-through.** Zero logic, zero invariants beyond those already enforced by
+   `CustomerReference` and `CustomerIp`. Wraps a constructor in a constructor.
+2. **Obscures the key property of D3.** A factory resolving the IP *inside* `create()` suggests
+   that the IP is resolved "later" — exactly the mental mistake D3 is meant to prevent.
+3. **The controller has the `Request` anyway.** `new CustomerIp($request->getClientIp())` is one line;
+   the resolver is only needed for the "easy to decorate" requirement.
+4. **Fail-fast is already guaranteed.** `CustomerReference` requires `CustomerIp` — forgetting it is
+   a type error, not a runtime surprise.
+5. **YAGNI.** If `InitializePayment` ever gains another required field, the factory can be added without
+   any breaking change.
 
-**Zapisane, żeby nie wracało.** Jeśli kiedyś powstanie, to **w Bridge** (bo wie, jak rozstrzygnąć
-IP), nie w Core.
+**Recorded so it does not come back.** If it is ever created, it belongs **in Bridge** (because it knows how to resolve
+the IP), not in Core.
 
-### D4. Enumy dla `orderType` i `shipIndicator`
+### D4. Enums for `orderType` and `shipIndicator`
 
-Wartości potwierdzone w KB (`payu-api-ref.yaml:7123-7139`):
+Values confirmed in the KB (`payu-api-ref.yaml:7123-7139`):
 
 - `OrderType`: `PURCHASE`, `ACC_FUNDING`, `LOAN`
 - `ShipIndicator`: `BILLING_ADDRESS`, `VERIFIED_ADDRESS`, `OTHER_ADDRESS`, `SHIP_TO_STORE`,
   `DIGITAL_GOODS`, `TICKETS`, `NOT_SHIPPED`
 
-Nadpisuje decyzję #9 poprzedniego speca („YAGNI — stringi") — realny use case się pojawił.
+Overrides decision #9 of the previous spec ("YAGNI — strings") — a real use case has appeared.
 
-### D5. Reguły walidacji w `Browser` / `MerchantRiskIndicator` zostają
+### D5. Validation rules in `Browser` / `MerchantRiskIndicator` stay
 
-`Assert::greaterThan($screenWidth, 0)`, `Assert::range($colorDepth, 1, 48)` oraz
-`preOrdered && null === preOrderedDate` → wyjątek. To **świadome reguły domenowe** (3DS/EMVCo),
-nie założenia z OpenAPI — zapisane jako odstępstwo od zasady *„prefer passing the payload through"*
-z uzasadnieniem.
+`Assert::greaterThan($screenWidth, 0)`, `Assert::range($colorDepth, 1, 48)` and
+`preOrdered && null === preOrderedDate` → exception. These are **conscious domain rules** (3DS/EMVCo),
+not assumptions from OpenAPI — recorded as a deviation from the *"prefer passing the payload through"*
+principle with justification.
 
-### D6. `MerchantRiskIndicator` zawsze wysyła `preOrdered`/`reordered`
+### D6. `MerchantRiskIndicator` always sends `preOrdered`/`reordered`
 
-Nawet gdy `false`. PayU deklaruje je opcjonalne, jawne `false` jest akceptowalne — bez zmiany.
+Even when `false`. PayU declares them optional, an explicit `false` is acceptable — no change.
 
-### D7. `RiskData` zostaje osobnym obiektem
+### D7. `RiskData` stays a separate object
 
-Thin wrapper nad `Browser` — świadome odstępstwo od reguły *„VO tylko dla złożonych struktur"*;
-zapewnia wymagalność pola `browser` na poziomie typu.
+A thin wrapper over `Browser` — a conscious deviation from the *"VOs only for complex structures"*
+rule; it provides type-level enforceability of the `browser` field.
 
-### D8. Kontrakt extension to `jsonSerialize()`, nie `payload()`
+### D8. The extension contract is `jsonSerialize()`, not `payload()`
 
-`payload()` wymuszałoby zmianę interfejsu bez zysku — `JsonSerializable` wystarcza.
+`payload()` would force an interface change without gain — `JsonSerializable` is enough.
 
-### D9. `PayUGateway::submit()` w zakresie, ale może być zrobiony przez użytkownika
+### D9. `PayUGateway::submit()` in scope, but may be done by the user
 
-Etap oznaczony jako opcjonalny dla wykonawcy.
+The stage is marked optional for the implementer.
 
-### D10. Reguły architektoniczne dla gateways i bridges
+### D10. Architecture rules for gateways and bridges
 
-`phparkitect.php` pilnuje obecnie tylko Core. Dodajemy reguły dla `Gateway/*` i `Bridge/*`
-(np. Domain gateways nie zależy od Bridge/Symfony; Bridge nie zależy od innych gatewayów).
+`phparkitect.php` currently guards only Core. We add rules for `Gateway/*` and `Bridge/*`
+(e.g. gateway domains do not depend on Bridge/Symfony; Bridge does not depend on other gateways).
 
-### D11. Porządki w repo
+### D11. Repository housekeeping
 
-- Usunąć zagnieżdżone katalogi `.git` w `Core`, `PayU`, `Bridge/Symfony` — to monorepo,
-  workflow `mono-split.yaml` ogarnia podziały. (Root repo już trackuje te pliki; zagnieżdżone repo
-  wprowadzają dwuznaczność — `git -C src/PayWire/Gateway/PayU status` pokazuje `?? src/`.)
-- Dodać `vda-soft/paywire-core` do `require` w `src/PayWire/Gateway/PayU/composer.json` — kod
-  importuje `PayWire\Core\...`, a bez deklaracji pakiet byłby niezainstalowalny po splitcie.
-
----
-
-## Poza zakresem
-
-- Refundy, capture, autoryzacja 3DS, webhooki PayU
-- Cache'owanie tokena OAuth PayU
-- Tworzenie mapowania ORM dla `Payment` (tylko zapis zależności — patrz D3)
-- Zmiana `composer ci` (`csfixer` w trybie `fix`) — świadomie zostaje
+- Remove the nested `.git` directories in `Core`, `PayU`, `Bridge/Symfony` — this is a monorepo,
+  the `mono-split.yaml` workflow handles the splits. (The root repo already tracks these files; nested repos
+  introduce ambiguity — `git -C src/PayWire/Gateway/PayU status` shows `?? src/`.)
+- Add `vda-soft/paywire-core` to `require` in `src/PayWire/Gateway/PayU/composer.json` — the code
+  imports `PayWire\Core\...`, and without the declaration the package would be uninstallable after the split.
 
 ---
 
-## Etapy
+## Out of scope
 
-### S0 — Korekta modelu extension (D1)
-1. Usunąć `key()` z `OrderCreateRequestExtension`
-2. `Settings::jsonSerialize()` owija w `['settings' => ...]`; usunąć `Settings::key()`
-3. `ThreeDsExtension::jsonSerialize()` zwraca fragmenty na top-level; usunąć `key()`
-4. `OrderCreateRequest::with()` — deduplikacja po `$extension::class`
-5. Poprawić `ThreeDsExtensionTest`, `SettingsTest`
-
-### S1 — Enumy (D4)
-6. `Domain/Enum/OrderType.php`, `Domain/Enum/ShipIndicator.php`
-7. Użycie w `MerchantRiskIndicator` + aktualizacja testów
-
-### S2 — Testy przed refaktorem (D2, D3)
-8. `OrderCreateRequestTest` — `jsonSerialize()` core-only, `with()` merge, override duplikatu
-9. `CustomerIpTest` — IPv4, IPv6, `0.0.0.0` odrzuane, śmieci odrzucone
-10. `SubmitPaymentHandlerTest` — pełny flow z mockowanym gateway
-
-### S3 — Stage 4: extensions (D1)
-11. `DescriptionsExtension`, `MCPDataExtension`, `PayMethodsExtension`, `ShoppingCartsExtension`,
-    `CreditExtension`, `DonationExtension`, `SubmerchantExtension` + testy
-12. Uwaga na kształt: `payMethods` → `['payMethods' => ['payMethod' => [...]]]`,
-    `shoppingCarts` → `['shoppingCarts' => [...]]`
-
-### S4 — Stage 5: refaktor `OrderCreateRequest` (D1, D2)
-13. Usunąć 26 pól opcjonalnych, zostawić core + `with()`
-14. `totalAmount`/`validityTime` → cast na string w `jsonSerialize()`
-15. `deviceFingerprint` → `?string` (maxLength 255), `settings` → `?Settings`
-16. `customerIp` → z `$payment->customer->ip` (VO w `CustomerReference`), nie z placeholder'a
-
-### S5 — Stage 6: `customerIp` w Core + Bridge (D3, D12)
-17. `CustomerIp` VO + `CustomerIpNotResolvable`
-18. `CustomerIpResolver` interfejs w Core — kontrakt w D12
-19. `CustomerReference::$ip` — trzeci parametr konstruktora + `jsonSerialize()`
-20. `InitializePaymentHandler` — **bez zmian** (IP już płynie z commandem)
-21. `SymfonyCustomerIpResolver` w `Bridge/.../Infrastructure/Http/` + test
-22. `PayUGateway` — usunięcie placeholder'a `'127.0.0.1'` (linia 28), odczyt `$payment->customer->ip`
-23. Aktualizacja 8 wywołań `new CustomerReference(...)` w testach
-24. README Bridge: sekcja `CustomerIpResolver` + ostrzeżenie o `framework.trusted_proxies`
-
-### S6 — Stage 7: `submit()` (D9)
-25. Implementacja `PayUGateway::submit()` — opcjonalnie dla wykonawcy
-
-### S7 — Architektura (D10)
-26. Reguły `phparkitect` dla gateways i bridges
-
-### S8 — Porządki (D11)
-27. Usunąć zagnieżdżone `.git`
-28. `vda-soft/paywire-core` w `PayU/composer.json`
+- Refunds, capture, 3DS authorization, PayU webhooks
+- Caching the PayU OAuth token
+- Creating ORM mapping for `Payment` (dependency recorded only — see D3)
+- Changing `composer ci` (`csfixer` in `fix` mode) — deliberately kept
 
 ---
 
-## Wymagania testowe
+## Execution order (reordered 2026-10-21)
 
-- `OrderCreateRequestTest`: `jsonSerialize()` core-only, merge przez `with()`, override duplikatu
-- `CustomerIpTest`: IPv4, IPv6, odrzucenie `0.0.0.0`, odrzucenie wartości niepoprawnej
-- `CustomerReferenceTest`: **kontrakt serializacji** `{email, id, ip}` — bez zagnieżdżenia `{ip:{ip}}`
-- `SubmitPaymentHandlerTest`: pełny flow z mockowanym gateway (D9/L3)
-- Test per extension: kształt `jsonSerialize()`, pomijanie `null`
-- `SymfonyCustomerIpResolverTest`: request z IP → VO; pusty `RequestStack` → `CustomerIpNotResolvable`
-- **Bez** tautologicznych testów enumów (`->value` === literal)
+The S0–S8 numbering in the previous version of the spec was the author's order, not a dependency chain.
+The actual dependency map (zero shared files = no dependency):
+
+```
+S1 enums ────────┐
+S2 extensions ───┼──> S4 OrderCreateRequest refactor ──> S5 submit()
+S3 customerIp ───┘
+S6 architecture, S7 housekeeping — independent of the whole
+```
+
+- **S1–S3 are mutually independent** — they can be done in any order among themselves.
+- **S4 requires S2** (removing the 16 flat fields without ready extensions = a temporary loss of
+  the ability to send those fields) **and S3** (`customerIp` from `$payment->customer->ip`).
+- **S5 requires S4** (submit serializes the refactored request).
+- **S1 is not a hard dependency of S4** (zero shared files) — it stands first because it closes a real
+  validation hole: `MerchantRiskIndicator` lets `orderType: '01'`/`shipIndicator: '01'` through
+  (the current tests check their own placeholder, not the PayU contract).
+
+Mapping (old → new):
+
+| Old | New | Comment |
+|---|---|---|
+| S0 | S0 | closed |
+| S1 | S1 | scope unchanged |
+| S2 | — | **dissolved** — item 8 → S4.1 (test-first), item 9 → already done (S3.1), item 10 → S5.1 (test-first) |
+| S3 | S2 | scope unchanged |
+| S4 | S4 | item 16 (customerIp) → S4.5, together with old S5 item 22 |
+| S5 | S3 | item 17 done outside the spec; item 22 → S4.5 |
+| S6 | S5 | + test-first from old S2 |
+| S7 | S6 | unchanged |
+| S8 | S7 | unchanged |
 
 ---
 
-## Ryzyka
+## Stages
 
-| Ryzyko | Mitygacja |
+> Numbering = execution order. Steps in `Sx.y` format.
+
+### [x] S0 — Extension model correction (D1)
+- S0.1 Remove `key()` from `OrderCreateRequestExtension`
+- S0.2 `Settings::jsonSerialize()` wraps in `['settings' => ...]`; remove `Settings::key()`
+- S0.3 `ThreeDsExtension::jsonSerialize()` returns fragments at top level; remove `key()`
+- S0.4 `OrderCreateRequest::with()` — deduplication by `$extension::class`
+  *(moved to S4 — `OrderCreateRequest` has no extensions collection yet)*
+- S0.5 Fix `ThreeDsExtensionTest`, `SettingsTest`
+
+### [ ] S1 — Enums (D4)
+- S1.1 `Domain/Enum/OrderType.php`, `Domain/Enum/ShipIndicator.php` — convention per the existing 9 enums in `Domain/Enum/`
+- S1.2 Use in `MerchantRiskIndicator` (replace `Assert::stringNotEmpty` with a typed enum) + update `MerchantRiskIndicatorTest` (the current `'01'` values will not pass)
+
+### [ ] S2 — Extensions (D1)
+- S2.1 `DescriptionsExtension`, `MCPDataExtension`, `PayMethodsExtension`, `ShoppingCartsExtension`,
+  `CreditExtension`, `DonationExtension`, `SubmerchantExtension` + tests
+- S2.2 Watch the shape: `payMethods` → `['payMethods' => ['payMethod' => [...]]]`,
+  `shoppingCarts` → `['shoppingCarts' => [...]]`
+
+### [ ] S3 — `customerIp` in Core + Bridge (D3, D12)
+- S3.1 `CustomerIp` VO + `CustomerIpNotResolvable` — **done outside the spec** (test green, 5/5).
+  To resolve: the VO throws `'Invalid IP address'` for `0.0.0.0` (code: `Assert::notSame($value, '0.0.0.0', 'Invalid IP address')`), while D12 requires
+  `'IP 0.0.0.0 is not accepted by PayU'` (`Assert::notEq`) — the test was adapted to the code; unify the code with D12 or D12 with the code
+- S3.2 `CustomerIpResolver` interface in Core — contract in D12
+- S3.3 `CustomerReference::$ip` — third constructor parameter + `jsonSerialize()`
+- S3.4 `InitializePaymentHandler` — **no changes** (the IP already flows with the command)
+- S3.5 `SymfonyCustomerIpResolver` in `Bridge/.../Infrastructure/Http/` + test
+- S3.6 Update the 8 `new CustomerReference(...)` calls in tests (7 × `PaymentTest`, 1 × `InitializePaymentTest`)
+- S3.7 Bridge README: `CustomerIpResolver` section + a warning about `framework.trusted_proxies`
+
+### [ ] S4 — `OrderCreateRequest` refactor (D1, D2) — requires S2 + S3
+- S4.1 **Test-first:** `OrderCreateRequestTest` — `jsonSerialize()` core-only, `with()` merge, duplicate override
+- S4.2 Strip the flat optional fields (16 of the 26 constructor params leave the flat constructor; `settings`, `validityTime` and `deviceFingerprint` return as typed fields in S4.3/S4.4), keep core + `with()`
+- S4.3 `totalAmount`/`validityTime` → cast to string in `jsonSerialize()`
+- S4.4 `deviceFingerprint` → `?string` (maxLength 255), `settings` → `?Settings`
+- S4.5 `PayUGateway::prepareSubmitRequest()` — one edit: the new constructor call-site +
+  `customerIp` from `$payment->customer->ip` (placeholder `'127.0.0.1'`, line 28)
+  *(merged steps: old S4 item 16 + S5 item 22)*
+
+### [ ] S5 — `submit()` (D9) — requires S4
+- S5.1 **Test-first:** `SubmitPaymentHandlerTest` — full flow with a mocked gateway
+- S5.2 Implement `PayUGateway::submit()` — optional for the implementer
+
+### [ ] S6 — Architecture (D10) — independent
+- S6.1 `phparkitect` rules for gateways and bridges
+
+### [ ] S7 — Housekeeping (D11) — independent
+- S7.1 Remove the nested `.git`
+- S7.2 `vda-soft/paywire-core` in `PayU/composer.json`
+
+---
+
+## Test requirements
+
+- `OrderCreateRequestTest` (S4.1): `jsonSerialize()` core-only, merge via `with()`, duplicate override
+- `CustomerIpTest` (S3.1): IPv4, IPv6, rejection of `0.0.0.0`, rejection of an invalid value — **exists, green**
+- `CustomerReferenceTest` (S3.3): **serialization contract** `{email, id, ip}` — without the nested `{ip:{ip}}`
+- `SubmitPaymentHandlerTest` (S5.1): full flow with a mocked gateway (D9/L3)
+- One test per extension (S2.1): `jsonSerialize()` shape, skipping `null`
+- `SymfonyCustomerIpResolverTest` (S3.5): request with an IP → VO; empty `RequestStack` → `CustomerIpNotResolvable`
+- **No** tautological enum tests (`->value` === literal)
+
+---
+
+## Risks
+
+| Risk | Mitigation |
 |---|---|
-| Refaktor `OrderCreateRequest` bez istniejącego testu | S2 przed S4 — test najpierw |
-| Zmiana typu `totalAmount` na string może zmienić zachowanie | Dowód z KB (D2); weryfikacja w sandbox przy okazji S6 |
-| `CustomerReference::__construct` — zmiana łamiąca publicznego kontraktu Core | Zaakceptowana w D3; aktualizacja 8 wywołań w S5 |
-| `InitializePayment` jako wiadomość async — IP musi być w commandzie | Rozwiązane przez D3: `CustomerReference` jest częścią commanda |
-| Brak mapowania ORM dla nowego pola | Zapisana zależność w D3; mapowanie poza zakresem |
+| `OrderCreateRequest` refactor without an existing test | Test-first in S4.1 before the refactor (S4.2–S4.5) |
+| Changing the `totalAmount` type to string may change behavior | Evidence from the KB (D2); verification in the sandbox during S5 |
+| `CustomerReference::__construct` — a breaking change to the public Core contract | Accepted in D3; update of 8 calls in S3.6 |
+| `InitializePayment` as an async message — the IP must be in the command | Solved by D3: `CustomerReference` is part of the command |
+| No ORM mapping for the new field | Dependency recorded in D3; mapping out of scope |
 
 ---
 
 ## Progress log
 
-- **2026-10-20** — Spec utworzony. Przejęte od `2026-10-14` (zamkniętego). Ustalenia: D1–D11.
-  Implementacja **nie rozpoczęta**.
-- **2026-10-20 (korekta D3)** — Użytkownik skorygował projekt `customerIp`:
-  - IP trafia do **`CustomerReference`** (nie płasko na `Payment`) — `CustomerReference` jest
-    obiektem domenowym trzymającym referencję do użytkownika, a nie danymi merchanta.
-  - IP musi być **w commandzie**, bo `InitializePayment` może być dispatchowany asynchronicznie —
-    resolver w handlerze straciłby `RequestStack`.
-  - Konsekwencja uproszczenia: `InitializePayment` już nosi `CustomerReference`, więc
-    `InitializePaymentHandler` i `Payment::initialize()` **nie wymagają żadnych zmian**; zmiana
-    łamiąca ogranicza się do konstruktora `CustomerReference` (8 wywołań w testach).
-  - Resolver zostaje w Bridge, ale wywoływany jest przy **budowaniu commanda** (kod użytkownika),
-    nie w handlerze ani w gateway.
-- **2026-10-20 (S0 krok 1 — GOTOWE)** — `key()` usunięty z `OrderCreateRequestExtension`,
-  `Settings::key()` i `ThreeDsExtension::key()` usunięte. `Settings::jsonSerialize()` owija własne
-  dane w `['settings' => ...]`; gdy wszystkie pola są `null` → `[]` (nie wysyła pustego obiektu).
-  `ThreeDsExtension::jsonSerialize()` bez zmian — już zwracał fragmenty na top-level.
-  Testy: `SettingsTest` (+nowy `testJsonSerializeWrapsOnlySetFields`), `ThreeDsExtensionTest`.
-  Weryfikacja: phpunit 132/132, phpstan OK, cs-fixer clean.
-  **Kolejność wykonawcza przeksekwoencjonowana** — `with()` (S0 pkt 4) przeniesione do kroku 6,
-  bo `OrderCreateRequest` nie ma ani kolekcji extensions, ani `with()`.
-- **2026-10-20 (D12, D13)** — Doprecyzowany kontrakt `CustomerIpResolver` z konkretnym kodem
-  (Core: `CustomerIp`, `CustomerIpNotResolvable`, interfejs; Bridge:
-  `SymfonyCustomerIpResolver` w `Infrastructure/Http/`). Zweryfikowane: `Assert::ip()` dostępny
-  (`Assert.php:915`), `symfony/http-foundation` już w zależnościach Bridge, wyjątki Core idą
-  płasko w `Domain/Payment/` jako `\LogicException`. `InitializePaymentFactory` **odrzucone**
-  (D13) — pass-through bez wartości, zasłaniałby semantykę D3.
+- **2026-10-20** — Spec created. Taken over from `2026-10-14` (closed). Findings: D1–D11.
+  Implementation **not started**.
+- **2026-10-20 (D3 correction)** — The user corrected the `customerIp` design:
+  - The IP goes into **`CustomerReference`** (not flat on `Payment`) — `CustomerReference` is
+    a domain object holding a reference to the user, not merchant data.
+  - The IP must be **in the command**, because `InitializePayment` may be dispatched asynchronously —
+    a resolver in the handler would lose the `RequestStack`.
+  - Simplification consequence: `InitializePayment` already carries `CustomerReference`, so
+    `InitializePaymentHandler` and `Payment::initialize()` **require no changes**; the breaking
+    change is limited to the `CustomerReference` constructor (8 calls in tests).
+  - The resolver stays in Bridge, but it is invoked when **building the command** (user code),
+    not in the handler or in the gateway.
+- **2026-10-20 (S0 step 1 — DONE)** — `key()` removed from `OrderCreateRequestExtension`,
+  `Settings::key()` and `ThreeDsExtension::key()` removed. `Settings::jsonSerialize()` wraps its own
+  data in `['settings' => ...]`; when all fields are `null` → `[]` (does not send an empty object).
+  `ThreeDsExtension::jsonSerialize()` unchanged — it already returned fragments at top level.
+  Tests: `SettingsTest` (+ new `testJsonSerializeWrapsOnlySetFields`), `ThreeDsExtensionTest`.
+  Verification: phpunit 132/132, phpstan OK, cs-fixer clean.
+  **Execution order made consequential** — `with()` (old S0 item 4) moved to step 6 (now S4.2),
+  because `OrderCreateRequest` has neither an extensions collection nor `with()`.
+- **2026-10-20 (D12, D13)** — The `CustomerIpResolver` contract refined with concrete code
+  (Core: `CustomerIp`, `CustomerIpNotResolvable`, interface; Bridge:
+  `SymfonyCustomerIpResolver` in `Infrastructure/Http/`). Verified: `Assert::ip()` available
+  (`Assert.php:915`), `symfony/http-foundation` already in the Bridge dependencies, Core exceptions go
+  flat in `Domain/Payment/` as `\LogicException`. `InitializePaymentFactory` **rejected**
+  (D13) — a pass-through without value, it would obscure the semantics of D3.
+- **2026-10-21 (stage reordering)** — Stages renumbered into execution order (S1–S7,
+  steps in `Sx.y` format). Rationale: the S0–S8 numbering was the spec author's order, not
+  a dependency chain — S1 (enums), S3 (extensions) and S5 (customerIp) share zero
+  files. S2 ("Tests before the refactor") **dissolved**: the tests were absorbed as test-first
+  into the stages they test (`CustomerIpTest` → S3, `OrderCreateRequestTest` → S4,
+  `SubmitPaymentHandlerTest` → S5). The duplicated step (old S4 item 16 ≡ S5 item 22 — the same
+  `PayUGateway` edit) merged into S4.5.
+  **Repo discovery:** `CustomerIp`, `CustomerIpNotResolvable` and `CustomerIpTest` already existed
+  (work outside the spec); `testRejectsUnspecifiedAddress` was red and was fixed by adapting the **test to the code** (`'Invalid IP address'`), while D12 requires
+  `'IP 0.0.0.0 is not accepted by PayU'` — resolution in S3.1. Still unimplemented:
+  `CustomerIpResolver`, `SymfonyCustomerIpResolver`, `CustomerReference::$ip`, the placeholder
+  `'127.0.0.1'` in `PayUGateway` (line 28).
 
 
 
