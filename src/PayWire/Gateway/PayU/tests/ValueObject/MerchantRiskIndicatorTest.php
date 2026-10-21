@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PayWire\Gateway\PayU\Tests\ValueObject;
 
+use PayWire\Gateway\PayU\Domain\Enum\OrderType;
+use PayWire\Gateway\PayU\Domain\Enum\ShipIndicator;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\MerchantFunds;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\MerchantRiskIndicator;
 use PHPUnit\Framework\TestCase;
@@ -14,8 +16,8 @@ final class MerchantRiskIndicatorTest extends TestCase
     public function testJsonSerializeSerializesAllFields(): void
     {
         $merchantRiskIndicator = new MerchantRiskIndicator(
-            orderType: '01',
-            shipIndicator: '01',
+            orderType: OrderType::Purchase,
+            shipIndicator: ShipIndicator::BillingAddress,
             preOrdered: true,
             preOrderedDate: '202301011200',
             deliveryTimeFrame: '01',
@@ -28,8 +30,8 @@ final class MerchantRiskIndicatorTest extends TestCase
 
         self::assertSame(
             [
-                'orderType' => '01',
-                'shipIndicator' => '01',
+                'orderType' => 'PURCHASE',
+                'shipIndicator' => 'BILLING_ADDRESS',
                 'preOrdered' => true,
                 'preOrderedDate' => '202301011200',
                 'deliveryTimeFrame' => '01',
@@ -46,38 +48,18 @@ final class MerchantRiskIndicatorTest extends TestCase
     public function testJsonSerializeWithOptionalFieldsNull(): void
     {
         $merchantRiskIndicator = new MerchantRiskIndicator(
-            orderType: '01',
-            shipIndicator: '01',
+            orderType: OrderType::Purchase,
+            shipIndicator: ShipIndicator::BillingAddress,
         );
 
         self::assertSame(
             [
-                'orderType' => '01',
-                'shipIndicator' => '01',
+                'orderType' => 'PURCHASE',
+                'shipIndicator' => 'BILLING_ADDRESS',
                 'preOrdered' => false,
                 'reordered' => false,
             ],
             $merchantRiskIndicator->jsonSerialize()
-        );
-    }
-
-    public function testEmptyOrderTypeThrows(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        new MerchantRiskIndicator(
-            orderType: '',
-            shipIndicator: '01',
-        );
-    }
-
-    public function testEmptyShipIndicatorThrows(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        new MerchantRiskIndicator(
-            orderType: '01',
-            shipIndicator: '',
         );
     }
 
@@ -86,8 +68,8 @@ final class MerchantRiskIndicatorTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         new MerchantRiskIndicator(
-            orderType: '01',
-            shipIndicator: '01',
+            orderType: OrderType::Purchase,
+            shipIndicator: ShipIndicator::BillingAddress,
             preOrdered: true,
             preOrderedDate: null,
         );

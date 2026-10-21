@@ -1,7 +1,7 @@
 # Spec: Completing the `OrderCreateRequest` layer (PayU) — extensions, `customerIp`, `submit()`
 
 - **Date:** 2026-10-20
-- **Status:** In progress — **S0 closed** (1/8 stages); stages reordered into execution order on 2026-10-21 (S1–S7)
+- **Status:** In progress — **S0–S1 closed** (2/8 stages); stages reordered into execution order on 2026-10-21 (S1–S7)
 - **Predecessor:** [`2026-10-14-payu-submit-request-refactor.md`](2026-10-14-payu-submit-request-refactor.md) — **closed**, partially unimplemented
 - **Modules:** `src/PayWire/Core`, `src/PayWire/Gateway/PayU`, `src/PayWire/Bridge/Symfony`
 
@@ -354,7 +354,7 @@ Mapping (old → new):
   *(moved to S4 — `OrderCreateRequest` has no extensions collection yet)*
 - S0.5 Fix `ThreeDsExtensionTest`, `SettingsTest`
 
-### [ ] S1 — Enums (D4)
+### [x] S1 — Enums (D4)
 - S1.1 `Domain/Enum/OrderType.php`, `Domain/Enum/ShipIndicator.php` — convention per the existing 9 enums in `Domain/Enum/`
 - S1.2 Use in `MerchantRiskIndicator` (replace `Assert::stringNotEmpty` with a typed enum) + update `MerchantRiskIndicatorTest` (the current `'01'` values will not pass)
 
@@ -461,6 +461,14 @@ Mapping (old → new):
   `'IP 0.0.0.0 is not accepted by PayU'` — resolution in S3.1. Still unimplemented:
   `CustomerIpResolver`, `SymfonyCustomerIpResolver`, `CustomerReference::$ip`, the placeholder
   `'127.0.0.1'` in `PayUGateway` (line 28).
+- **2026-10-21 (S1 — DONE)** — `OrderType` (3 cases) and `ShipIndicator` (7 cases) created in
+  `Domain/Enum/` (11 enums total), values per the KB (`payu-api-ref.yaml:7123-7139`).
+  `MerchantRiskIndicator::$orderType`/`$shipIndicator` typed as enums; `Assert::stringNotEmpty`
+  replaced by the type system; `jsonSerialize()` serializes via `->value`.
+  Tests: `MerchantRiskIndicatorTest` updated to real values (`PURCHASE`/`BILLING_ADDRESS`);
+  `testEmptyOrderTypeThrows`/`testEmptyShipIndicatorThrows` removed — an invalid value is now a
+  `TypeError`, not a domain rule. `ThreeDsAuthenticationTest` updated accordingly.
+  Verification: phpunit 135/135, phpstan OK, cs-fixer clean, phparkitect OK.
 
 
 

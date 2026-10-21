@@ -6,7 +6,9 @@ namespace PayWire\Gateway\PayU\Tests\ValueObject;
 
 use PayWire\Gateway\PayU\Domain\Enum\ChallengeRequested;
 use PayWire\Gateway\PayU\Domain\Enum\ExemptionValue;
+use PayWire\Gateway\PayU\Domain\Enum\OrderType;
 use PayWire\Gateway\PayU\Domain\Enum\RejectionHandling;
+use PayWire\Gateway\PayU\Domain\Enum\ShipIndicator;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\AccountInformation;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\BillingAddress;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\Browser;
@@ -90,8 +92,8 @@ final class ThreeDsAuthenticationTest extends TestCase
                 )
             ),
             merchantRiskIndicator: new MerchantRiskIndicator(
-                orderType: '01',
-                shipIndicator: '01',
+                orderType: OrderType::Purchase,
+                shipIndicator: ShipIndicator::BillingAddress,
                 preOrdered: true,
                 preOrderedDate: '202301011200',
                 deliveryTimeFrame: '01',
@@ -163,8 +165,8 @@ final class ThreeDsAuthenticationTest extends TestCase
                 ],
             ],
             'merchantRiskIndicator' => [
-                'orderType' => '01',
-                'shipIndicator' => '01',
+                'orderType' => 'PURCHASE',
+                'shipIndicator' => 'BILLING_ADDRESS',
                 'preOrdered' => true,
                 'preOrderedDate' => '202301011200',
                 'deliveryTimeFrame' => '01',

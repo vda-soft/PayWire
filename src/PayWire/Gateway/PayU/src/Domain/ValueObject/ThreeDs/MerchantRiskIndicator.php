@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs;
 
+use PayWire\Gateway\PayU\Domain\Enum\OrderType;
+use PayWire\Gateway\PayU\Domain\Enum\ShipIndicator;
 use Webmozart\Assert\Assert;
 use Webmozart\Assert\InvalidArgumentException;
 
 final readonly class MerchantRiskIndicator implements \JsonSerializable
 {
     public function __construct(
-        public string $orderType,
-        public string $shipIndicator,
+        public OrderType $orderType,
+        public ShipIndicator $shipIndicator,
         public bool $preOrdered = false,
         public ?string $preOrderedDate = null,
         public ?string $deliveryTimeFrame = null,
         public bool $reordered = false,
         public ?MerchantFunds $merchantFunds = null,
     ) {
-        Assert::stringNotEmpty($this->orderType);
-        Assert::stringNotEmpty($this->shipIndicator);
         Assert::nullOrStringNotEmpty($this->preOrderedDate);
         Assert::nullOrStringNotEmpty($this->deliveryTimeFrame);
 
@@ -33,8 +33,8 @@ final readonly class MerchantRiskIndicator implements \JsonSerializable
     {
         return \array_filter(
             [
-                'orderType' => $this->orderType,
-                'shipIndicator' => $this->shipIndicator,
+                'orderType' => $this->orderType->value,
+                'shipIndicator' => $this->shipIndicator->value,
                 'preOrdered' => $this->preOrdered,
                 'preOrderedDate' => $this->preOrderedDate,
                 'deliveryTimeFrame' => $this->deliveryTimeFrame,
