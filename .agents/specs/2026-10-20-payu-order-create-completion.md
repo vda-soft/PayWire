@@ -358,11 +358,30 @@ Mapping (old → new):
 - S1.1 `Domain/Enum/OrderType.php`, `Domain/Enum/ShipIndicator.php` — convention per the existing 9 enums in `Domain/Enum/`
 - S1.2 Use in `MerchantRiskIndicator` (replace `Assert::stringNotEmpty` with a typed enum) + update `MerchantRiskIndicatorTest` (the current `'01'` values will not pass)
 
-### [ ] S2 — Extensions (D1)
+### [x] S2 — Extensions (D1)
 - S2.1 `DescriptionsExtension`, `MCPDataExtension`, `PayMethodsExtension`, `ShoppingCartsExtension`,
   `CreditExtension`, `DonationExtension`, `SubmerchantExtension` + tests
 - S2.2 Watch the shape: `payMethods` → `['payMethods' => ['payMethod' => [...]]]`,
   `shoppingCarts` → `['shoppingCarts' => [...]]`
+
+**Done 2026-10-21.** All 7 extensions in `Domain/Extension/`, shapes verified against the KB
+(`payu-api-ref.yaml`). `credit` is 3 levels deep, so it required a VO tree in
+`Domain/ValueObject/Credit/` (`CreditShoppingCart`, `CreditShippingMethod`, `CreditAddress`,
+`CreditProduct`, `CreditApplicant`, `CreditAdditionalInfo`, `KlarnaAttachment`) + the
+`ShippingMethodType` enum — mirrors the `ValueObject/ThreeDs/` pattern. Decisions taken:
+- `MCPDataExtension`: all 5 fields required (the KB marks them required) — non-nullable params,
+  `Assert::notEmpty`; wraps in `['mcpData' => ...]`
+- `PayMethodsExtension` / `ShoppingCartsExtension`: fail-fast on an empty list
+  (`Assert::notEmpty`), reusing the existing `PayMethod` / `ShoppingCart` VOs
+- `DonationExtension`: `Settings`-style guard — all-`null` → `[]` (no empty object sent)
+- `DescriptionsExtension`: top-level fragments; `maxLength` per the KB (1024/80/22)
+- `KlarnaAttachment`: wire key `content_type` (snake_case in the KB)
+- `CreditProduct` models `unitPrice`/`quantity` as **strings** (the KB credit schema) — the
+  top-level `Product` VO uses ints, hence a separate VO; `listingDate` exists only in credit
+  products (verified: the KB has it solely under `credit.shoppingCarts[].products`)
+- **Open for S4:** `cardOnFile` and `recurring` leave the flat constructor per S4.2 (16 params)
+  but have no extension home in S2.1 — the old spec grouped them in `PaymentTermsExtension`
+  (with `validityTime`, which now returns as a typed field). Needs a decision in S4.
 
 ### [ ] S3 — `customerIp` in Core + Bridge (D3, D12)
 - S3.1 `CustomerIp` VO + `CustomerIpNotResolvable` — **done outside the spec** (test green, 5/5).
@@ -469,6 +488,20 @@ Mapping (old → new):
   `testEmptyOrderTypeThrows`/`testEmptyShipIndicatorThrows` removed — an invalid value is now a
   `TypeError`, not a domain rule. `ThreeDsAuthenticationTest` updated accordingly.
   Verification: phpunit 135/135, phpstan OK, cs-fixer clean, phparkitect OK.
+- **2026-10-21 (S2 — DONE)** — 7 extensions in `Domain/Extension/` + a 7-class credit VO tree in
+  `Domain/ValueObject/Credit/` + `ShippingMethodType` enum; 53 new tests (188 total, 245 assertions).
+  Wire shapes verified against the KB: `payMethods` → `['payMethods' => ['payMethod' => [...]]]`,
+  `shoppingCarts` → `['shoppingCarts' => [...]]`, `mcpData`/`credit`/`donation`/`submerchant` wrapped
+  in their own keys, descriptions as top-level fragments. `PayMethod`/`ShoppingCart` VOs reused.
+  `MCPDataExtension` takes all 5 fields as required (KB `required`); `PayMethodsExtension`/
+  `ShoppingCartsExtension` reject an empty list; `DonationExtension` and `CreditExtension` return
+  `[]` when empty (no empty object on the wire). `KlarnaAttachment` emits `content_type`
+  (snake_case). `CreditProduct` uses string `unitPrice`/`quantity` per the KB credit schema —
+  the top-level `Product` VO (ints) was left untouched.
+  Verification: `composer ci` green — phpstan, psalm, rector, ecs, phparkitect, phpunit 188/188.
+  **Note:** S1 was committed by the user as `4a1890b` before this stage; the current CI run
+  verifies the combined state (S1 commit + S2 files). Open for S4: `cardOnFile`/`recurring`
+  have no extension home (see the S2 section).
 
 
 

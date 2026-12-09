@@ -31,15 +31,15 @@ final readonly class ShoppingCart implements \JsonSerializable
             'amount' => $this->amount,
             'fee' => $this->fee,
             'shippingMethods' => [] === $this->shippingMethods ? null : \array_map(
-                static fn (ShippingMethod $sm) => $sm->jsonSerialize(),
+                static fn(ShippingMethod $sm) => $sm->jsonSerialize(),
                 $this->shippingMethods
             ),
             'products' => [] === $this->products ? null : \array_map(
-                static fn (Product $p) => $p->jsonSerialize(),
+                static fn(Product $p) => $p->jsonSerialize(),
                 $this->products
             ),
         ];
 
-        return \array_filter($data, static fn (mixed $v): bool => null !== $v);
+        return \array_filter($data, static fn(mixed $v): bool => null !== $v);
     }
 }

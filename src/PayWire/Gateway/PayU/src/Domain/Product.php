@@ -29,6 +29,6 @@ final readonly class Product implements \JsonSerializable
             'virtual' => $this->virtual,
         ];
 
-        return \array_filter($data, static fn (mixed $v): bool => null !== $v);
+        return \array_filter($data, static fn(mixed $v): bool => null !== $v);
     }
 }

@@ -40,6 +40,6 @@ final readonly class Buyer implements \JsonSerializable
             'delivery' => $this->delivery?->jsonSerialize(),
         ];
 
-        return \array_filter($data, static fn (mixed $v): bool => null !== $v);
+        return \array_filter($data, static fn(mixed $v): bool => null !== $v);
     }
 }

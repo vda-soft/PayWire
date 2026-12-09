@@ -69,7 +69,7 @@ final class OrderCreateRequest implements CoreSubmitRequest
             'currencyCode' => $this->currencyCode,
             'totalAmount' => $this->totalAmount,
             'buyer' => $this->buyer->jsonSerialize(),
-            'products' => \array_map(static fn (Product $p) => $p->jsonSerialize(), $this->products),
+            'products' => \array_map(static fn(Product $p) => $p->jsonSerialize(), $this->products),
             'notifyUrl' => $this->notifyUrl,
             'continueUrl' => $this->continueUrl,
             'extOrderId' => $this->extOrderId,
@@ -81,11 +81,11 @@ final class OrderCreateRequest implements CoreSubmitRequest
             'recurring' => $this->recurring,
             'donation' => $this->donation,
             'shoppingCarts' => [] === $this->shoppingCarts ? null : \array_map(
-                static fn (ShoppingCart $sc) => $sc->jsonSerialize(),
+                static fn(ShoppingCart $sc) => $sc->jsonSerialize(),
                 $this->shoppingCarts
             ),
             'payMethods' => [] === $this->payMethods ? null : [
-                'payMethod' => \array_map(static fn (PayMethod $pm) => $pm->jsonSerialize(), $this->payMethods),
+                'payMethod' => \array_map(static fn(PayMethod $pm) => $pm->jsonSerialize(), $this->payMethods),
             ],
             'settings' => $this->settings,
             'mcpData' => $this->mcpData,
@@ -96,6 +96,6 @@ final class OrderCreateRequest implements CoreSubmitRequest
             'deviceFingerprint' => $this->deviceFingerprint,
         ];
 
-        return \array_filter($data, static fn (mixed $v): bool => null !== $v);
+        return \array_filter($data, static fn(mixed $v): bool => null !== $v);
     }
 }

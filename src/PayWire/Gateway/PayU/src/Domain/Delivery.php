@@ -45,6 +45,6 @@ final readonly class Delivery implements \JsonSerializable
             'recipientPhone' => $this->recipientPhone,
         ];
 
-        return \array_filter($data, static fn (mixed $v): bool => null !== $v);
+        return \array_filter($data, static fn(mixed $v): bool => null !== $v);
     }
 }

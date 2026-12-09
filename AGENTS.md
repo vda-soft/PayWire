@@ -26,7 +26,6 @@
 - Never create direct ORM relationships between modules.
 - Never commit credentials, raw tokens, private keys, local-only ops files, or fork-only infrastructure notes into upstream-friendly branches.
 - Never use deprecated APIs or methods (e.g. PHPUnit's `expectExceptionMessage()` — use `expectExceptionMessageIs()` / `expectExceptionMessageIsOrContains()`). Check vendor deprecation annotations before writing code.
-- Never create commits or stage changes (`git commit`, `git add`) — propose the commit name and let the user commit.
 
 ## Scripts
 
@@ -49,6 +48,7 @@ Choose the right script:
 - **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
 - **Self-Documenting Code**: Don't use comments unless absolutely necessary. Class, method, and variable names should clearly express intent.
 - **Test Behavior, Not Definitions**: Don't write tests that only restate definitions (e.g. asserting an enum's `->value` equals its own literal, or testing trivial getters). Tests must verify behavior, validation, and serialization contracts.
+- **No `assertInstanceOf` on own marker interfaces:** Do not write tests like `assertInstanceOf(SomeInterface::class, $object)` where the class simply `implements SomeInterface`. PHP enforces this at compile time; such a test verifies nothing. If you need to prove an object is usable as an extension/payload part, test its `jsonSerialize()` output or behavior instead.
 - **No Redundant PHPDoc**: Do not use `@var` on promoted constructor properties when the constructor already has a `@param` tag. The `@param` on the constructor is sufficient for static analysis and IDE support.
 - **Use Webmozart Assert `nullOr*` methods**: Prefer `Assert::nullOrEmail()`, `Assert::nullOrRegex()`, `Assert::nullOrGreaterThan()`, `Assert::nullOrNotEmpty()`, etc. over manual `if (null !== $value) { Assert::...($value); }` checks. They handle null gracefully and reduce boilerplate.
 
@@ -74,3 +74,10 @@ Gateways to handle specific partner, ex. `StripeGateway`, `OfflineGateway`, `Pay
 ### Bridges (`src/PayWire/Bridge/`)
 
 Bridges to glue Core with Gateways, ex. Symfony, Laravel. Uses specific frameworks dependencies such as Doctrine ORM for Symfony.
+
+## Git / Commits
+
+- Agent never commits directly.
+- After completing a step, agent provides only the commit message.
+- User executes commit and push manually.
+- Always run `git` commands with `--no-pager` (e.g. `git --no-pager diff`, `git --no-pager log`) so commands exit on their own instead of opening an interactive pager that can hang.
