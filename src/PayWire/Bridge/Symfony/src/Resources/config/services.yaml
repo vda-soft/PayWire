@@ -1,0 +1,3 @@
+services:
+    PayWire\Core\Domain\Payment\CustomerIpResolver:
+        alias: PayWire\Bridge\Symfony\Infrastructure\Http\SymfonyCustomerIpResolver

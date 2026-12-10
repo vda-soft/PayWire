@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PayWire\Core\Tests\Domain\Payment;
 
+use PayWire\Core\Domain\Payment\CustomerIp;
 use PayWire\Core\Domain\Payment\CustomerReference;
 use PayWire\Core\Domain\Payment\GatewayEnum;
 use PayWire\Core\Domain\Payment\OrderReference;
@@ -28,7 +29,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::of('12.34', 'USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
 
@@ -49,7 +50,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::zero('USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
 
@@ -84,7 +85,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::zero('USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
         $response = \str_repeat('x', 5000);
@@ -104,7 +105,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::zero('USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
 
@@ -121,7 +122,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::zero('USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
 
@@ -139,7 +140,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::zero('USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
 
@@ -165,7 +166,7 @@ final class PaymentTest extends TestCase
             GatewayEnum::PayU,
             Money::zero('USD'),
             new OrderReference('giftCard', 'order-id'),
-            new CustomerReference('customer@paywire.fake', 'customer-id'),
+            new CustomerReference('customer@paywire.fake', 'customer-id', new CustomerIp('127.0.0.1')),
             'Payment for #123'
         );
 

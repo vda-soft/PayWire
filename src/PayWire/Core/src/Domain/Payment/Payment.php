@@ -59,8 +59,15 @@ class Payment
         $this->recordThat(new PaymentInitialized($this->paymentId, $this->gateway, $occurredAt));
     }
 
-    public static function initialize(PaymentId $paymentId, GatewayEnum $gateway, Money $amount, OrderReference $order, CustomerReference $customer, string $description, ?string $posId = null): self
-    {
+    public static function initialize(
+        PaymentId $paymentId,
+        GatewayEnum $gateway,
+        Money $amount,
+        OrderReference $order,
+        CustomerReference $customer,
+        string $description,
+        ?string $posId = null,
+    ): self {
         return new self($paymentId, $gateway, $amount, $order, $customer, $description, $posId);
     }
 

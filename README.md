@@ -63,20 +63,37 @@ If you want to keep the process extremely simple, use the **PaymentProcessor** s
 namespace Api/Service;
 
 use PayWire\Core\Application\Command\InitializePayment;
+use PayWire\Core\Domain\Payment\CustomerIp;
+use PayWire\Core\Domain\Payment\CustomerIpResolver;
+use PayWire\Core\Domain\Payment\CustomerReference;
 use PayWire\Core\Domain\Payment\GatewayEnum;
+use PayWire\Core\Domain\Payment\OrderReference;
 use PayWire\Core\Application\PaymentProcessor;
 
 class CreatePayment
 {
-    public function __construct(private PaymentProcessor $paymentProcessor)
-    {
+    public function __construct(
+        private PaymentProcessor $paymentProcessor,
+        private CustomerIpResolver $ipResolver,
+    ) {
     }
 
     public function createPayment(): array
     {
-        $payment = $this->paymentProcessor->prepareAndSubmit(new InitializePayment('23.45', 'PLN', GatewayEnum::PayU));
-        
-        #The service saves the entity, sends a request to the partner and returns the payment - all in one.
+        $ip = $this->ipResolver->resolve(); // CustomerIp value object
+
+        $command = new InitializePayment(
+            gateway: GatewayEnum::PayU,
+            total: \PayWire\Core\Domain\Shared\Money::of('23.45', 'PLN'),
+            description: 'Payment for order #123',
+            order: new OrderReference('order', 'order-123'),
+            customer: new CustomerReference('customer@example.com', 'customer-123', $ip),
+            posId: 'pos-123',
+        );
+
+        # The service saves the entity, sends a request to the partner and returns the payment - all in one.
+        $payment = $this->paymentProcessor->prepareAndSubmit($command);
+
         return [$payment->paymentId, $payment->externalId, $payment->urlToken];
     }
 }
@@ -86,19 +103,34 @@ Otherwise, you can take control of the whole process via messenger:
 
 ```php
 use PayWire\Core\Application\Command\InitializePayment;
+use PayWire\Core\Domain\Payment\CustomerIpResolver;
+use PayWire\Core\Domain\Payment\CustomerReference;
 use PayWire\Core\Domain\Payment\GatewayEnum;
+use PayWire\Core\Domain\Payment\OrderReference;
+use PayWire\Core\Domain\Shared\Money;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 class CreatePayment
 {
-    public function __construct(private MessageBusInterface $messageBus)
-    {
+    public function __construct(
+        private MessageBusInterface $messageBus,
+        private CustomerIpResolver $ipResolver,
+    ) {
     }
 
     public function createPayment(): void
     {
+        $ip = $this->ipResolver->resolve(); // CustomerIp value object
+
         # you can put InitializePayment on asynchronous bus (default will be synchronous)
-        $this->messageBus->dispatch(new InitializePayment('23.45', 'PLN', GatewayEnum::PayU));
+        $this->messageBus->dispatch(new InitializePayment(
+            gateway: GatewayEnum::PayU,
+            total: Money::of('23.45', 'PLN'),
+            description: 'Payment for order #123',
+            order: new OrderReference('order', 'order-123'),
+            customer: new CustomerReference('customer@example.com', 'customer-123', $ip),
+            posId: 'pos-123',
+        ));
     }
 }
 ```
@@ -148,6 +180,12 @@ class PaymentSubmittedListener
     }
 }
 ```
+
+#### Customer IP resolution
+
+`CustomerIpResolver` is a Core interface (`PayWire\Core\Domain\Payment\CustomerIpResolver`) that resolves the customer's IP address from the current HTTP request. The bridges provide implementation of it.
+
+> **Warning:** See `CustomerIpResolver` for specific bridge.
 
 ---
 

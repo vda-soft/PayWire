@@ -383,7 +383,7 @@ Mapping (old → new):
   but have no extension home in S2.1 — the old spec grouped them in `PaymentTermsExtension`
   (with `validityTime`, which now returns as a typed field). Needs a decision in S4.
 
-### [ ] S3 — `customerIp` in Core + Bridge (D3, D12)
+### [x] S3 — `customerIp` in Core + Bridge (D3, D12)
 - S3.1 `CustomerIp` VO + `CustomerIpNotResolvable` — **done outside the spec** (test green, 5/5).
   To resolve: the VO throws `'Invalid IP address'` for `0.0.0.0` (code: `Assert::notSame($value, '0.0.0.0', 'Invalid IP address')`), while D12 requires
   `'IP 0.0.0.0 is not accepted by PayU'` (`Assert::notEq`) — the test was adapted to the code; unify the code with D12 or D12 with the code

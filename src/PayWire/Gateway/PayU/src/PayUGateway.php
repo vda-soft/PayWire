@@ -25,7 +25,7 @@ final class PayUGateway implements Gateway
         $totalAmount = (int) $payment->total->getValueAtScale(2);
 
         return new OrderCreateRequest(
-            customerIp: '127.0.0.1', // TODO: pass from request context
+            customerIp: (string) $payment->customer->ip,
             merchantPosId: $payment->posId ?? $this->configuration->posId,
             description: $payment->description,
             currencyCode: $payment->total->currency,
