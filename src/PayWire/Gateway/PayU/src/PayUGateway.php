@@ -44,7 +44,6 @@ final class PayUGateway implements Gateway
         );
     }
 
-    /** @param OrderCreateRequest $submitRequest */
     public function submit(Payment $payment, CoreSubmitRequest $submitRequest): SubmissionResult
     {
         // TODO not implemented

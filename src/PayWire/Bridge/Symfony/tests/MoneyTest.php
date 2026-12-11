@@ -38,3 +38,4 @@ final class MoneyTest extends TestCase
         self::assertSame($json, $serializer->serialize($deserializedMoney, 'json'));
     }
 }
+
