@@ -385,7 +385,7 @@ Mapping (old → new):
 
 ### [x] S3 — `customerIp` in Core + Bridge (D3, D12)
 - S3.1 `CustomerIp` VO + `CustomerIpNotResolvable` — **done outside the spec** (test green, 5/5).
-  - **Komunikat błędu dla `0.0.0.0` jest celowy:** kod rzuca `'Invalid IP address'` (zgodnie z `Assert::notSame`), a nie `'IP 0.0.0.0 is not accepted by PayU'` z D12. Spec zaktualizowany do stanu kodu — niezgodność jest świadoma decyzją użytkownika, nie błędem implementacji.
+  - **Error message for `0.0.0.0` is intentional:** the code throws `'Invalid IP address'` (per `Assert::notSame`), not `'IP 0.0.0.0 is not accepted by PayU'` from D12. Spec updated to match the code state — the discrepancy is a conscious user decision, not an implementation error.
 - S3.2 `CustomerIpResolver` interface in Core — contract in D12
 - S3.3 `CustomerReference::$ip` — third constructor parameter + `jsonSerialize()`
 - S3.4 `InitializePaymentHandler` — **no changes** (the IP already flows with the command)
@@ -503,3 +503,10 @@ Mapping (old → new):
   verifies the combined state (S1 commit + S2 files). Open for S4: `cardOnFile`/`recurring`
   have no extension home (see the S2 section).
 - **2026-12-10 (S4 — DONE)** — `OrderCreateRequest` refactored to core + typed fields + extensions model. `with()` deduplicates by `$extension::class`. `totalAmount`/`validityTime` serialize as strings per D2. `deviceFingerprint` stays in `ThreeDsExtension` (semantic grouping). `PayUGateway::prepareSubmitRequest()` reads `customerIp` from `$payment->customer->ip`. `cardOnFile`/`recurring` moved to `PaymentTermsExtension`. Full CI green (csfixer, phpstan, phparkitect, phpunit 196/196).
+- **2026-12-11 (user-requested housekeeping)** — removed trivial `assertInstanceOf` tests:
+  - `src/PayWire/Gateway/PayU/tests/PayUGatewayTest.php` — deleted
+  - `src/PayWire/Gateway/Offline/tests/OfflineGatewayTest.php` — deleted
+  - `src/PayWire/Bridge/Symfony/tests/SymfonyBridgeTest.php` — deleted
+- **2026-12-11 (user-requested housekeeping)** — removed duplicate `MoneyTest`:
+  - `src/PayWire/Bridge/Symfony/tests/MoneyTest.php` — deleted (only `Core/tests/Domain/Payment/MoneyTest.php` remains)
+- **2026-12-11 (OpenTelemetry — not implemented)** — no OpenTelemetry instrumentation in the code (tracing, spans). System prompt requires OpenTelemetry observability. Open as a task for the user to consider.
