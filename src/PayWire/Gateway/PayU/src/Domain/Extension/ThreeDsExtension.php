@@ -16,7 +16,7 @@ final readonly class ThreeDsExtension implements OrderCreateRequestExtension
         public ?RiskData $riskData = null,
         public ?string $deviceFingerprint = null,
     ) {
-        Assert::nullOrMaxLength($this->deviceFingerprint, 255);
+        Assert::nullOrMaxLength($this->deviceFingerprint, 255, 'Device fingerprint cannot exceed 255 characters');
     }
 
     /** @return array<string, mixed> */

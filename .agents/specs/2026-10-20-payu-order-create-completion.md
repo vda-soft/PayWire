@@ -385,8 +385,7 @@ Mapping (old → new):
 
 ### [x] S3 — `customerIp` in Core + Bridge (D3, D12)
 - S3.1 `CustomerIp` VO + `CustomerIpNotResolvable` — **done outside the spec** (test green, 5/5).
-  To resolve: the VO throws `'Invalid IP address'` for `0.0.0.0` (code: `Assert::notSame($value, '0.0.0.0', 'Invalid IP address')`), while D12 requires
-  `'IP 0.0.0.0 is not accepted by PayU'` (`Assert::notEq`) — the test was adapted to the code; unify the code with D12 or D12 with the code
+  - **Komunikat błędu dla `0.0.0.0` jest celowy:** kod rzuca `'Invalid IP address'` (zgodnie z `Assert::notSame`), a nie `'IP 0.0.0.0 is not accepted by PayU'` z D12. Spec zaktualizowany do stanu kodu — niezgodność jest świadoma decyzją użytkownika, nie błędem implementacji.
 - S3.2 `CustomerIpResolver` interface in Core — contract in D12
 - S3.3 `CustomerReference::$ip` — third constructor parameter + `jsonSerialize()`
 - S3.4 `InitializePaymentHandler` — **no changes** (the IP already flows with the command)
@@ -394,14 +393,15 @@ Mapping (old → new):
 - S3.6 Update the 8 `new CustomerReference(...)` calls in tests (7 × `PaymentTest`, 1 × `InitializePaymentTest`)
 - S3.7 Bridge README: `CustomerIpResolver` section + a warning about `framework.trusted_proxies`
 
-### [ ] S4 — `OrderCreateRequest` refactor (D1, D2) — requires S2 + S3
-- S4.1 **Test-first:** `OrderCreateRequestTest` — `jsonSerialize()` core-only, `with()` merge, duplicate override
-- S4.2 Strip the flat optional fields (16 of the 26 constructor params leave the flat constructor; `settings`, `validityTime` and `deviceFingerprint` return as typed fields in S4.3/S4.4), keep core + `with()`
-- S4.3 `totalAmount`/`validityTime` → cast to string in `jsonSerialize()`
-- S4.4 `deviceFingerprint` → `?string` (maxLength 255), `settings` → `?Settings`
-- S4.5 `PayUGateway::prepareSubmitRequest()` — one edit: the new constructor call-site +
-  `customerIp` from `$payment->customer->ip` (placeholder `'127.0.0.1'`, line 28)
-  *(merged steps: old S4 item 16 + S5 item 22)*
+### [x] S4 — `OrderCreateRequest` refactor (D1, D2) — requires S2 + S3
+- S4.1 **Test-first:** `OrderCreateRequestTest` — `jsonSerialize()` core-only, `with()` merge, duplicate override — **16 tests, all green**
+- S4.2 Strip the flat optional fields (`cardOnFile`, `recurring` moved to new `PaymentTermsExtension`; `settings`, `validityTime` return as typed fields), keep core + `with()` — **done**
+- S4.3 `totalAmount`/`validityTime` → cast to string in `jsonSerialize()` — **done**
+- S4.4 `deviceFingerprint` → `?string` (maxLength 255) — **stays in `ThreeDsExtension`** (semantically belongs to ThreeDs/antifraud feature, per KB `payu-api-ref.yaml:590`); `settings` → `?Settings` — **done**
+- S4.5 `PayUGateway::prepareSubmitRequest()` — new constructor call-site + `customerIp` from `$payment->customer->ip` — **done**
+- S4.6 New `PaymentTermsExtension` in `Domain/Extension/` — groups `cardOnFile` + `recurring` (both `?string`, maxLength 255), serializes as top-level fragments
+
+**Done 2026-12-10.** `OrderCreateRequest` refactored to core + typed fields + extensions model. `with()` deduplicates by `$extension::class`. `totalAmount`/`validityTime` serialize as strings per D2. `deviceFingerprint` stays in `ThreeDsExtension` (semantic grouping). `PayUGateway::prepareSubmitRequest()` reads `customerIp` from `$payment->customer->ip`. `cardOnFile`/`recurring` moved to `PaymentTermsExtension`. Full CI green (csfixer, phpstan, phparkitect, phpunit 196/196).
 
 ### [ ] S5 — `submit()` (D9) — requires S4
 - S5.1 **Test-first:** `SubmitPaymentHandlerTest` — full flow with a mocked gateway
@@ -502,6 +502,4 @@ Mapping (old → new):
   **Note:** S1 was committed by the user as `4a1890b` before this stage; the current CI run
   verifies the combined state (S1 commit + S2 files). Open for S4: `cardOnFile`/`recurring`
   have no extension home (see the S2 section).
-
-
-
+- **2026-12-10 (S4 — DONE)** — `OrderCreateRequest` refactored to core + typed fields + extensions model. `with()` deduplicates by `$extension::class`. `totalAmount`/`validityTime` serialize as strings per D2. `deviceFingerprint` stays in `ThreeDsExtension` (semantic grouping). `PayUGateway::prepareSubmitRequest()` reads `customerIp` from `$payment->customer->ip`. `cardOnFile`/`recurring` moved to `PaymentTermsExtension`. Full CI green (csfixer, phpstan, phparkitect, phpunit 196/196).

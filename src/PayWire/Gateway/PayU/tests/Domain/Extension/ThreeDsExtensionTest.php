@@ -6,7 +6,6 @@ namespace PayWire\Gateway\PayU\Tests\Domain\Extension;
 
 use PayWire\Gateway\PayU\Domain\Enum\ChallengeRequested;
 use PayWire\Gateway\PayU\Domain\Extension\ThreeDsExtension;
-use PayWire\Gateway\PayU\Domain\OrderCreateRequestExtension;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\Browser;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\RiskData;
 use PayWire\Gateway\PayU\Domain\ValueObject\ThreeDs\ThreeDsAuthentication;
@@ -15,13 +14,6 @@ use Webmozart\Assert\InvalidArgumentException;
 
 final class ThreeDsExtensionTest extends TestCase
 {
-    public function testImplementsOrderCreateRequestExtension(): void
-    {
-        $extension = new ThreeDsExtension();
-
-        self::assertInstanceOf(OrderCreateRequestExtension::class, $extension);
-    }
-
     public function testJsonSerializeOmitsNullFields(): void
     {
         self::assertSame([], (new ThreeDsExtension())->jsonSerialize());
@@ -29,9 +21,14 @@ final class ThreeDsExtensionTest extends TestCase
 
     public function testJsonSerializeWithDeviceFingerprintOnly(): void
     {
-        $extension = new ThreeDsExtension(deviceFingerprint: 'fp-abc123');
+        self::assertSame(['deviceFingerprint' => 'fp-abc123'], (new ThreeDsExtension(deviceFingerprint: 'fp-abc123'))->jsonSerialize());
+    }
 
-        self::assertSame(['deviceFingerprint' => 'fp-abc123'], $extension->jsonSerialize());
+    public function testTooLongDeviceFingerprintThrows(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        new ThreeDsExtension(deviceFingerprint: \str_repeat('a', 256));
     }
 
     public function testJsonSerializeWithAllFields(): void
@@ -41,7 +38,6 @@ final class ThreeDsExtensionTest extends TestCase
                 challengeRequested: ChallengeRequested::Yes,
             ),
             riskData: new RiskData(browser: $this->browser()),
-            deviceFingerprint: 'fp-abc123',
         );
 
         self::assertSame(
@@ -60,17 +56,9 @@ final class ThreeDsExtensionTest extends TestCase
                         'language' => 'pl-PL',
                     ],
                 ],
-                'deviceFingerprint' => 'fp-abc123',
             ],
             $extension->jsonSerialize()
         );
-    }
-
-    public function testTooLongDeviceFingerprintThrows(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-
-        new ThreeDsExtension(deviceFingerprint: \str_repeat('a', 256));
     }
 
     private function browser(): Browser

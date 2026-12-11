@@ -41,8 +41,6 @@ final class PayUGateway implements Gateway
             extOrderId: (string) $payment->paymentId,
             notifyUrl: $this->configuration->notifyUrl,
             continueUrl: $this->configuration->continueUrl,
-            payMethods: [],
-            settings: null,
         );
     }
 
